@@ -7,8 +7,6 @@ import hashlib
 import tempfile
 from pathlib import Path
 
-from tika import parser as tika_parser
-
 SUPPORTED_TYPES = {
     "application/pdf": ".pdf",
     "application/vnd.openxmlformats-officedocument.wordprocessingml.document": ".docx",
@@ -19,6 +17,8 @@ SUPPORTED_TYPES = {
 
 async def parse_document(file_content: bytes, content_type: str) -> str:
     """使用 Apache Tika 解析文档内容."""
+    from tika import parser as tika_parser
+
     if content_type not in SUPPORTED_TYPES:
         raise ValueError(f"Unsupported content type: {content_type}")
 
