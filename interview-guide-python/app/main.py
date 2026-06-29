@@ -49,8 +49,12 @@ def _register_exception_handlers():
 
 
 def _register_routers():
-    """Import and register all module routers. Called after all modules are loaded."""
-    pass
+    """Import and register all module routers."""
+    try:
+        from app.modules.llm_provider.router import router as llm_provider_router
+        app.include_router(llm_provider_router)
+    except ImportError:
+        pass
 
 
 # Initialize components that depend on the app object
