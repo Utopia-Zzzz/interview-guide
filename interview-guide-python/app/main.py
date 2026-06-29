@@ -1,0 +1,59 @@
+"""FastAPI application entry point for the AI Interview Platform."""
+
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+
+
+@asynccontextmanager
+async def lifespan(application: FastAPI):
+    """Startup and shutdown lifecycle."""
+    from app.config import settings
+    await settings.initialize()
+    yield
+    await settings.close()
+
+
+app = FastAPI(
+    title="AI Interview Platform",
+    version="1.0.0",
+    lifespan=lifespan,
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+def _register_middlewares():
+    """Register rate limit middleware after app is created."""
+    try:
+        from app.common.rate_limit import RateLimitMiddleware
+        app.add_middleware(RateLimitMiddleware)
+    except ImportError:
+        pass
+
+
+def _register_exception_handlers():
+    """Register global exception handlers."""
+    try:
+        from app.common.exception_handlers import register_exception_handlers
+        register_exception_handlers(app)
+    except ImportError:
+        pass
+
+
+def _register_routers():
+    """Import and register all module routers. Called after all modules are loaded."""
+    pass
+
+
+# Initialize components that depend on the app object
+_register_exception_handlers()
+_register_middlewares()
+_register_routers()
