@@ -1,5 +1,6 @@
 """Knowledge Base business logic."""
 
+import asyncio
 import json
 import logging
 
@@ -10,7 +11,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.common.error_code import ErrorCode
 from app.common.exceptions import BusinessException
 from app.infrastructure.file_storage import stream_file, delete_file
-from app.infrastructure.file_parser import calculate_file_hash
+from app.infrastructure.file_parser import calculate_file_hash, parse_document
+from app.infrastructure.database import AsyncSessionLocal
 from app.modules.knowledgebase.models import KnowledgeBaseEntity
 from app.modules.knowledgebase.repository import (
     find_all, find_by_id, save, find_by_hash, find_by_category, find_uncategorized,
@@ -22,6 +24,44 @@ from app.modules.rag_chat.models import RagChatSessionEntity
 logger = logging.getLogger(__name__)
 
 MAX_FILE_SIZE = 20 * 1024 * 1024  # 20 MB
+
+
+async def _run_vectorization_background(kb_id: int, text_content: str) -> None:
+    """在后台异步执行向量化并更新知识库状态。"""
+    from app.modules.knowledgebase.graphs.vectorization_graph import build_vectorization_graph
+
+    try:
+        graph = build_vectorization_graph()
+        result = await graph.ainvoke({
+            "kb_id": kb_id,
+            "file_content": text_content,
+        })
+
+        status = result.get("status", "FAILED")
+        chunk_count = result.get("chunk_count", 0)
+        error_message = result.get("error_message")
+
+        async with AsyncSessionLocal() as bg_session:
+            entity = await find_by_id(bg_session, kb_id)
+            if entity:
+                entity.vector_status = "COMPLETED" if status == "COMPLETED" else "FAILED"
+                entity.vector_error = error_message[:500] if error_message else None
+                entity.chunk_count = chunk_count
+                await bg_session.commit()
+                logger.info(
+                    "向量化完成: kbId=%d, status=%s, chunks=%d", kb_id, status, chunk_count
+                )
+    except Exception as e:
+        logger.error("向量化后台任务异常: kbId=%d, error=%s", kb_id, e)
+        try:
+            async with AsyncSessionLocal() as bg_session:
+                entity = await find_by_id(bg_session, kb_id)
+                if entity:
+                    entity.vector_status = "FAILED"
+                    entity.vector_error = str(e)[:500]
+                    await bg_session.commit()
+        except Exception as db_err:
+            logger.error("更新向量化失败状态异常: kbId=%d, error=%s", kb_id, db_err)
 
 
 def _to_item(e: KnowledgeBaseEntity) -> KnowledgeBaseItem:
@@ -80,6 +120,28 @@ class KnowledgeBaseService:
         )
         saved = await save(session, entity)
 
+        # 后台异步启动向量化
+        try:
+            text_content = await parse_document(content, content_type)
+            if text_content:
+                asyncio.create_task(_run_vectorization_background(saved.id, text_content))
+                logger.info("向量化后台任务已启动: kbId=%d", saved.id)
+            else:
+                entity.vector_status = "FAILED"
+                entity.vector_error = "文档解析后内容为空"
+                await session.flush()
+                logger.warning("文档内容为空，跳过向量化: kbId=%d", saved.id)
+        except ValueError:
+            entity.vector_status = "FAILED"
+            entity.vector_error = f"不支持的文件类型: {content_type}"
+            await session.flush()
+            logger.warning("不支持的文件类型，跳过向量化: kbId=%d, type=%s", saved.id, content_type)
+        except Exception as e:
+            entity.vector_status = "FAILED"
+            entity.vector_error = f"文档解析失败: {str(e)[:400]}"
+            await session.flush()
+            logger.error("文档解析失败，跳过向量化: kbId=%d, error=%s", saved.id, e)
+
         item = KnowledgeBaseItem(
             id=saved.id,
             name=saved.name,
@@ -130,10 +192,44 @@ class KnowledgeBaseService:
         entity = await find_by_id(session, kb_id)
         if not entity:
             raise BusinessException(ErrorCode.NOT_FOUND, f"知识库不存在: id={kb_id}")
-        entity.vector_status = "PENDING"
+        entity.vector_status = "PROCESSING"
         entity.vector_error = None
+        entity.chunk_count = 0
         await session.flush()
-        logger.info("知识库重新向量化已触发: kbId=%d", kb_id)
+
+        # 从文件存储读取内容并后台向量化
+        content_bytes = None
+        try:
+            content_bytes = b""
+            async for chunk in stream_file(entity.storage_key):
+                content_bytes += chunk
+        except Exception as e:
+            entity.vector_status = "FAILED"
+            entity.vector_error = f"读取文件失败: {str(e)[:400]}"
+            await session.flush()
+            logger.error("revectorize 读取文件失败: kbId=%d, error=%s", kb_id, e)
+            return
+
+        if not content_bytes:
+            entity.vector_status = "FAILED"
+            entity.vector_error = "文件内容为空"
+            await session.flush()
+            return
+
+        try:
+            text_content = await parse_document(content_bytes, entity.content_type)
+            if text_content:
+                asyncio.create_task(_run_vectorization_background(kb_id, text_content))
+                logger.info("重新向量化后台任务已启动: kbId=%d", kb_id)
+            else:
+                entity.vector_status = "FAILED"
+                entity.vector_error = "文档解析后内容为空"
+                await session.flush()
+        except Exception as e:
+            entity.vector_status = "FAILED"
+            entity.vector_error = f"文档解析失败: {str(e)[:400]}"
+            await session.flush()
+            logger.error("revectorize 解析失败: kbId=%d, error=%s", kb_id, e)
 
     async def get_download_stream(self, session: AsyncSession, kb_id: int):
         """Return (async_generator, filename, content_type) for streaming download."""
