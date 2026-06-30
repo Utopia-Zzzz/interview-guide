@@ -1,0 +1,19 @@
+# Input Data
+请汇总以下评估结果。
+
+## 总体评分
+{{ overall_score }}
+
+## 分类评分
+{% for cat, score in category_scores.items() %}
+- {{ cat }}: {{ score }}
+{% endfor %}
+
+## 逐题评估详情
+{% for eval in evaluations %}
+### Q{{ eval.questionIndex }}: {{ eval.score }}分
+评语: {{ eval.feedback }}
+{% endfor %}
+
+## 总题数
+{{ total_questions }}
