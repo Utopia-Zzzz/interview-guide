@@ -24,7 +24,7 @@ class ResumeEntity(Base):
     )
     access_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     last_accessed_at: Mapped[datetime | None] = mapped_column(
-        DateTime(timezone=True), nullable=True
+        DateTime(timezone=True), server_default=func.now(), nullable=True
     )
     analyze_status: Mapped[str] = mapped_column(String(50), nullable=False, default="PENDING")
     analyze_error: Mapped[str | None] = mapped_column(Text, nullable=True)
@@ -32,6 +32,10 @@ class ResumeEntity(Base):
     analyses: Mapped[list["ResumeAnalysisEntity"]] = relationship(
         back_populates="resume", cascade="all, delete-orphan"
     )
+
+    def increment_access_count(self) -> None:
+        self.access_count += 1
+        self.last_accessed_at = datetime.utcnow()
 
 
 class ResumeAnalysisEntity(Base):

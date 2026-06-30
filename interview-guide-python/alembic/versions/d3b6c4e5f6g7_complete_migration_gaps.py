@@ -19,14 +19,6 @@ depends_on: Union[str, Sequence[str], None] = None
 
 
 def upgrade() -> None:
-    # ── resumes: last_accessed_at ──────────────────────────
-    op.add_column('resumes',
-        sa.Column('last_accessed_at', sa.DateTime(timezone=True), nullable=True))
-
-    # ── knowledge_bases: last_accessed_at ──────────────────
-    op.add_column('knowledge_bases',
-        sa.Column('last_accessed_at', sa.DateTime(timezone=True), nullable=True))
-
     # ── interview_answers: answered_at + unique constraint ─
     op.add_column('interview_answers',
         sa.Column('answered_at', sa.DateTime(timezone=True),
@@ -149,5 +141,3 @@ def downgrade() -> None:
     op.drop_column('rag_chat_messages', 'created_at')
     op.drop_constraint('uk_interview_answer_session_question', 'interview_answers')
     op.drop_column('interview_answers', 'answered_at')
-    op.drop_column('knowledge_bases', 'last_accessed_at')
-    op.drop_column('resumes', 'last_accessed_at')

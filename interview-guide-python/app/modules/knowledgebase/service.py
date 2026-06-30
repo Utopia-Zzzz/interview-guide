@@ -113,6 +113,7 @@ def _to_item(e: KnowledgeBaseEntity) -> KnowledgeBaseItem:
         contentType=e.content_type,
         uploadedAt=e.uploaded_at,
         accessCount=e.access_count,
+        lastAccessedAt=e.last_accessed_at,
         questionCount=e.question_count,
         vectorStatus=e.vector_status,
         vectorError=e.vector_error,
@@ -187,6 +188,8 @@ class KnowledgeBaseService:
         entity = await find_by_id(session, kb_id)
         if not entity:
             raise BusinessException(ErrorCode.NOT_FOUND, f"知识库不存在: id={kb_id}")
+        entity.increment_access_count()
+        await session.flush()
         return _to_item(entity)
 
     async def list_by_category(self, session: AsyncSession, category: str) -> list[KnowledgeBaseItem]:

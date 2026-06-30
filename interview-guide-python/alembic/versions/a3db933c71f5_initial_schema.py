@@ -43,6 +43,7 @@ def upgrade() -> None:
     sa.Column('storage_url', sa.String(length=1000), nullable=True),
     sa.Column('uploaded_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
     sa.Column('access_count', sa.Integer(), nullable=False),
+    sa.Column('last_accessed_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=True),
     sa.Column('question_count', sa.Integer(), nullable=False),
     sa.Column('vector_status', sa.String(length=50), nullable=False),
     sa.Column('vector_error', sa.Text(), nullable=True),
@@ -90,6 +91,7 @@ def upgrade() -> None:
     sa.Column('resume_text', sa.Text(), nullable=False),
     sa.Column('uploaded_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
     sa.Column('access_count', sa.Integer(), nullable=False),
+    sa.Column('last_accessed_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=True),
     sa.Column('analyze_status', sa.String(length=50), nullable=False),
     sa.Column('analyze_error', sa.Text(), nullable=True),
     sa.PrimaryKeyConstraint('id')
