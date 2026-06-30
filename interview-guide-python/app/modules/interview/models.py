@@ -1,5 +1,7 @@
 """Interview module SQLAlchemy ORM models."""
 
+from datetime import datetime
+
 from sqlalchemy import String, Integer, BigInteger, Text, DateTime, Float, ForeignKey, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -24,9 +26,11 @@ class InterviewSessionEntity(Base):
     improvements_json: Mapped[str | None] = mapped_column(Text, nullable=True)
     reference_answers_json: Mapped[str | None] = mapped_column(Text, nullable=True)
     evaluate_status: Mapped[str] = mapped_column(String(50), nullable=False, default="PENDING")
+    evaluate_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    category_scores_json: Mapped[str | None] = mapped_column(Text, nullable=True)
     llm_provider: Mapped[str | None] = mapped_column(String(100), nullable=True)
-    created_at: Mapped[str] = mapped_column(DateTime(timezone=True), server_default=func.now())
-    completed_at: Mapped[str | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     answers: Mapped[list["InterviewAnswerEntity"]] = relationship(
         back_populates="session", cascade="all, delete-orphan"

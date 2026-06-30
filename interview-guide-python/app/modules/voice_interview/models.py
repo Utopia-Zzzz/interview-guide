@@ -1,5 +1,7 @@
 """Voice Interview SQLAlchemy ORM models."""
 
+from datetime import datetime
+
 from sqlalchemy import String, Integer, BigInteger, Text, DateTime, Boolean, func
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -21,8 +23,8 @@ class VoiceInterviewSessionEntity(Base):
     planned_duration: Mapped[int | None] = mapped_column(Integer, nullable=True)
     actual_duration: Mapped[int | None] = mapped_column(Integer, nullable=True)
     evaluate_status: Mapped[str] = mapped_column(String(50), default="PENDING")
-    started_at: Mapped[str] = mapped_column(DateTime(timezone=True), server_default=func.now())
-    ended_at: Mapped[str | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class VoiceInterviewMessageEntity(Base):
@@ -37,4 +39,4 @@ class VoiceInterviewMessageEntity(Base):
     user_recognized_text: Mapped[str | None] = mapped_column(Text, nullable=True)
     ai_generated_text: Mapped[str | None] = mapped_column(Text, nullable=True)
     sequence_num: Mapped[int] = mapped_column(Integer, default=0)
-    created_at: Mapped[str] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

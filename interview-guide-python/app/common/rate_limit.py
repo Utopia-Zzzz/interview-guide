@@ -10,6 +10,7 @@ from typing import Callable
 
 from fastapi import Request
 from fastapi.responses import JSONResponse
+from starlette.middleware.base import BaseHTTPMiddleware
 
 from app.common.result import Result
 from app.common.error_code import ErrorCode
@@ -103,10 +104,10 @@ async def check_rate_limits(request: Request) -> bool:
     return True
 
 
-class RateLimitMiddleware:
+class RateLimitMiddleware(BaseHTTPMiddleware):
     """FastAPI middleware: 在每个请求到达路由处理函数之前检查限流."""
 
-    async def __call__(self, request: Request, call_next):
+    async def dispatch(self, request: Request, call_next):
         allowed = await check_rate_limits(request)
         if not allowed:
             return JSONResponse(

@@ -48,6 +48,7 @@ class ResumeListItem(BaseModel):
     interviewCount: int = 0
     analyzeStatus: Optional[str] = None
     analyzeError: Optional[str] = None
+    storageUrl: Optional[str] = None
 
     model_config = {"from_attributes": True}
 
@@ -73,12 +74,26 @@ class InterviewItem(BaseModel):
     sessionId: str
     totalQuestions: int
     status: str
+    evaluateStatus: Optional[str] = None
+    evaluateError: Optional[str] = None
     overallScore: Optional[int] = None
     overallFeedback: Optional[str] = None
     createdAt: Optional[datetime] = None
     completedAt: Optional[datetime] = None
+    questions: list[dict] = Field(default_factory=list)
+    strengths: list[str] = Field(default_factory=list)
+    improvements: list[str] = Field(default_factory=list)
+    referenceAnswers: list[dict] = Field(default_factory=list)
 
     model_config = {"from_attributes": True}
+
+
+class ResumeStats(BaseModel):
+    totalCount: int = 0
+    totalQuestionCount: int = 0
+    totalAccessCount: int = 0
+    completedCount: int = 0
+    processingCount: int = 0
 
 
 class ResumeDetail(BaseModel):

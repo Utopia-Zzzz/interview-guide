@@ -1,5 +1,7 @@
 """Resume module SQLAlchemy ORM models."""
 
+from datetime import datetime
+
 from sqlalchemy import String, Integer, BigInteger, Text, DateTime, ForeignKey, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -17,7 +19,7 @@ class ResumeEntity(Base):
     storage_key: Mapped[str] = mapped_column(String(500), nullable=False)
     storage_url: Mapped[str | None] = mapped_column(String(1000), nullable=True)
     resume_text: Mapped[str] = mapped_column(Text, nullable=False)
-    uploaded_at: Mapped[str] = mapped_column(
+    uploaded_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
     access_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
@@ -43,7 +45,7 @@ class ResumeAnalysisEntity(Base):
     summary: Mapped[str] = mapped_column(Text, nullable=False)
     strengths_json: Mapped[str | None] = mapped_column(Text, nullable=True)
     suggestions_json: Mapped[str | None] = mapped_column(Text, nullable=True)
-    analyzed_at: Mapped[str] = mapped_column(
+    analyzed_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
 

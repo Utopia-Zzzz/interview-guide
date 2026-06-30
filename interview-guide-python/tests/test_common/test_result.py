@@ -9,13 +9,13 @@ from app.common.exceptions import BusinessException
 class TestResult:
     def test_success_with_data(self):
         result = Result.success(data={"id": "123"})
-        assert result.code == 0
+        assert result.code == 200
         assert result.message == "ok"
         assert result.data == {"id": "123"}
 
     def test_success_without_data(self):
         result = Result.success()
-        assert result.code == 0
+        assert result.code == 200
         assert result.data is None
 
     def test_error_response(self):
@@ -27,7 +27,7 @@ class TestResult:
     def test_result_json_serialization(self):
         result = Result.success(data={"name": "test"})
         json_str = result.model_dump_json()
-        assert '"code":0' in json_str
+        assert '"code":200' in json_str
         assert '"data":{"name":"test"}' in json_str
 
 

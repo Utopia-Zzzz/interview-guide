@@ -25,28 +25,47 @@ class InterviewQuestionDTO(BaseModel):
 
 
 class CreateSessionRequest(BaseModel):
+    """创建面试会话请求，支持前端 camelCase 字段。"""
     skillId: str = Field(default="general")
     difficulty: str = Field(default="MEDIUM")
     resumeId: Optional[int] = None
-    totalQuestions: int = Field(default=10, ge=3, le=30)
+    totalQuestions: int = Field(default=10, ge=3, le=30, validation_alias="questionCount")
     llmProvider: Optional[str] = None
+    # 前端额外字段，接受但不使用
+    resumeText: Optional[str] = None
+    forceCreate: Optional[bool] = None
+    customCategories: Optional[str] = None
+    jdText: Optional[str] = None
+
+    model_config = {"populate_by_name": True, "extra": "ignore"}
 
 
 class InterviewSessionDTO(BaseModel):
+    """会话列表/详情响应，与前端 TextSessionMeta 对齐。"""
     sessionId: str
-    resumeText: Optional[str] = None
+    skillId: Optional[str] = None
+    difficulty: Optional[str] = None
+    resumeId: Optional[int] = None
     totalQuestions: int
-    currentQuestionIndex: int
-    questions: list[InterviewQuestionDTO] = Field(default_factory=list)
+    currentQuestionIndex: int = 0
     status: str = "CREATED"
-
-    model_config = {"from_attributes": True}
+    evaluateStatus: Optional[str] = None
+    evaluateError: Optional[str] = None
+    overallScore: Optional[int] = None
+    overallFeedback: Optional[str] = None
+    createdAt: Optional[datetime] = None
+    completedAt: Optional[datetime] = None
+    resumeText: Optional[str] = None
+    questions: list[InterviewQuestionDTO] = Field(default_factory=list)
 
 
 class SubmitAnswerRequest(BaseModel):
-    sessionId: str
+    """提交答案请求，sessionId 从 URL 路径获取，请求体可不传。"""
+    sessionId: Optional[str] = None
     questionIndex: int
     answer: str
+
+    model_config = {"extra": "ignore"}
 
 
 class SubmitAnswerResponse(BaseModel):
@@ -56,11 +75,17 @@ class SubmitAnswerResponse(BaseModel):
     totalQuestions: int
 
 
+class CategoryScore(BaseModel):
+    category: str
+    score: int
+    questionCount: int = 0
+
+
 class InterviewReportDTO(BaseModel):
     sessionId: str
     totalQuestions: int
     overallScore: int
-    categoryScores: dict[str, int] = Field(default_factory=dict)
+    categoryScores: list[CategoryScore] = Field(default_factory=list)
     questionDetails: list[dict] = Field(default_factory=list)
     overallFeedback: str
     strengths: list[str] = Field(default_factory=list)

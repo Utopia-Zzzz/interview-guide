@@ -4,11 +4,19 @@
 # ==============================================================================
 FROM python:3.12-slim AS builder
 
+# 配置国内镜像源加速 apt/pip 下载
+# 使用清华大学镜像源 (Debian Trixie)
+RUN sed -i 's|deb.debian.org|mirrors.tuna.tsinghua.edu.cn|g' /etc/apt/sources.list.d/debian.sources \
+    && sed -i 's|security.debian.org|mirrors.tuna.tsinghua.edu.cn|g' /etc/apt/sources.list.d/debian.sources
+
 # 安装编译 asyncpg / psycopg 所需的系统依赖
 RUN apt-get update && apt-get install -y --no-install-recommends \
     build-essential \
     libpq-dev \
     && rm -rf /var/lib/apt/lists/*
+
+# 配置 pip 国内镜像源
+RUN pip config set global.index-url https://pypi.tuna.tsinghua.edu.cn/simple
 
 # 创建虚拟环境，确保依赖隔离
 RUN python -m venv /opt/venv
@@ -32,13 +40,17 @@ RUN mkdir -p app && touch app/__init__.py && \
 # ==============================================================================
 FROM python:3.12-slim
 
+# 配置国内镜像源加速 apt 下载
+RUN sed -i 's|deb.debian.org|mirrors.tuna.tsinghua.edu.cn|g' /etc/apt/sources.list.d/debian.sources \
+    && sed -i 's|security.debian.org|mirrors.tuna.tsinghua.edu.cn|g' /etc/apt/sources.list.d/debian.sources
+
 # 安装运行时系统依赖
 # libpq5: asyncpg 运行时需要 PostgreSQL 客户端库
 # libpango-1.0-0 / libgdk-pixbuf2.0-0 / libffi8 / libcairo2 / libpangocairo-1.0-0: WeasyPrint PDF 导出依赖
 RUN apt-get update && apt-get install -y --no-install-recommends \
     libpq5 \
     libpango-1.0-0 \
-    libgdk-pixbuf2.0-0 \
+    libgdk-pixbuf-xlib-2.0-0 \
     libffi8 \
     libcairo2 \
     libpangocairo-1.0-0 \

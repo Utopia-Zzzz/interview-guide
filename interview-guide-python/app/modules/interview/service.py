@@ -18,7 +18,7 @@ from app.modules.interview.repository import (
 )
 from app.modules.interview.schemas import (
     CreateSessionRequest, InterviewSessionDTO, InterviewQuestionDTO,
-    SubmitAnswerRequest, SubmitAnswerResponse, InterviewReportDTO,
+    SubmitAnswerRequest, SubmitAnswerResponse, InterviewReportDTO, CategoryScore,
 )
 
 logger = logging.getLogger(__name__)
@@ -219,6 +219,7 @@ class InterviewService:
         except Exception as e:
             logger.error(f"Interview {session_id} evaluation failed: {e}")
             entity.evaluate_status = "FAILED"
+            entity.evaluate_error = str(e)
             await db.flush()
 
     async def get_report(self, db: AsyncSession, session_id: str) -> InterviewReportDTO:
@@ -244,6 +245,7 @@ class InterviewService:
             totalQuestions=entity.total_questions,
             overallScore=entity.overall_score or 0,
             overallFeedback=entity.overall_feedback or "",
+            categoryScores=_parse_category_scores(entity),
             strengths=strengths,
             improvements=improvements,
             referenceAnswers=reference_answers,
@@ -279,15 +281,17 @@ class InterviewService:
             pass
 
         return {
+            "id": entity.id,
             "sessionId": entity.session_id,
             "totalQuestions": entity.total_questions,
             "status": entity.status,
             "evaluateStatus": entity.evaluate_status,
+            "evaluateError": entity.evaluate_error,
             "overallScore": entity.overall_score,
             "overallFeedback": entity.overall_feedback,
             "createdAt": entity.created_at.isoformat() if entity.created_at else None,
             "completedAt": entity.completed_at.isoformat() if entity.completed_at else None,
-            "questions": [q.model_dump() for q in questions],
+            "answers": [q.model_dump() for q in questions],
             "strengths": strengths,
             "improvements": improvements,
             "referenceAnswers": reference_answers,
@@ -326,10 +330,19 @@ def _entity_to_dto(entity: InterviewSessionEntity) -> InterviewSessionDTO:
     questions = _parse_questions(entity.questions_json)
     return InterviewSessionDTO(
         sessionId=entity.session_id,
+        skillId=entity.skill_id,
+        difficulty=entity.difficulty,
+        resumeId=entity.resume_id,
         totalQuestions=entity.total_questions,
         currentQuestionIndex=entity.current_question_index,
-        questions=questions,
         status=entity.status,
+        evaluateStatus=entity.evaluate_status,
+        evaluateError=entity.evaluate_error,
+        overallScore=entity.overall_score,
+        overallFeedback=entity.overall_feedback,
+        createdAt=entity.created_at,
+        completedAt=entity.completed_at,
+        questions=questions,
     )
 
 
@@ -341,6 +354,23 @@ def _parse_questions(questions_json: str | None) -> list[InterviewQuestionDTO]:
         return [InterviewQuestionDTO(**q) for q in data]
     except (json.JSONDecodeError, TypeError):
         return []
+
+
+def _parse_category_scores(entity: InterviewSessionEntity) -> list[CategoryScore]:
+    """Parse category scores from entity's category_scores_json or compute from answers."""
+    try:
+        if entity.category_scores_json:
+            data = json.loads(entity.category_scores_json)
+            if isinstance(data, list):
+                return [CategoryScore(**item) for item in data]
+            if isinstance(data, dict):
+                return [
+                    CategoryScore(category=k, score=v)
+                    for k, v in data.items()
+                ]
+    except (json.JSONDecodeError, TypeError):
+        pass
+    return []
 
 
 interview_service = InterviewService()

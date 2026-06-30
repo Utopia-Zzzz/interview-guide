@@ -35,6 +35,7 @@ from app.modules.resume.schemas import (
     ScoreDetail,
     Suggestion,
     ResumeAnalysisResponse,
+    ResumeStats,
 )
 
 logger = logging.getLogger(__name__)
@@ -172,6 +173,7 @@ class ResumeService:
                 interviewCount=0,  # Will be filled by interview module
                 analyzeStatus=e.analyze_status,
                 analyzeError=e.analyze_error,
+                storageUrl=e.storage_url,
             ))
         return items
 
@@ -277,6 +279,24 @@ table{{width:100%;border-collapse:collapse}}td,th{{padding:8px;border:1px solid 
 
     async def health(self) -> dict:
         return {"status": "UP", "service": "AI Interview Platform - Resume Service"}
+
+    async def get_statistics(self, session: AsyncSession) -> ResumeStats:
+        entities = await find_all_resumes(session)
+        total_count = len(entities)
+        total_access = sum(e.access_count for e in entities)
+        # Count question total from interview sessions
+        from app.modules.interview.repository import find_sessions
+        sessions = await find_sessions(session)
+        total_questions = sum(s.total_questions for s in sessions)
+        completed = sum(1 for s in sessions if s.status in ("COMPLETED", "EVALUATED"))
+        processing = sum(1 for s in sessions if s.status == "IN_PROGRESS")
+        return ResumeStats(
+            totalCount=total_count,
+            totalQuestionCount=total_questions,
+            totalAccessCount=total_access,
+            completedCount=completed,
+            processingCount=processing,
+        )
 
 
 resume_service = ResumeService()

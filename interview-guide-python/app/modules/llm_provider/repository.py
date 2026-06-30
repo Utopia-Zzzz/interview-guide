@@ -18,6 +18,14 @@ async def find_by_id(session: AsyncSession, provider_id: int) -> LlmProviderEnti
     return result.scalar_one_or_none()
 
 
+async def find_by_name(session: AsyncSession, name: str) -> LlmProviderEntity | None:
+    """按 name（Provider 标识名，如 dashscope/deepseek）查找。"""
+    result = await session.execute(
+        select(LlmProviderEntity).where(LlmProviderEntity.name == name)
+    )
+    return result.scalar_one_or_none()
+
+
 async def find_default_chat(session: AsyncSession) -> LlmProviderEntity | None:
     result = await session.execute(
         select(LlmProviderEntity).where(

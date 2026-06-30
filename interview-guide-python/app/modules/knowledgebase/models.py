@@ -1,5 +1,7 @@
 """Knowledge Base SQLAlchemy ORM models."""
 
+from datetime import datetime
+
 from sqlalchemy import String, Integer, BigInteger, Text, DateTime, ForeignKey, Boolean, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -18,7 +20,7 @@ class KnowledgeBaseEntity(Base):
     content_type: Mapped[str] = mapped_column(String(255), nullable=False)
     storage_key: Mapped[str] = mapped_column(String(500), nullable=False)
     storage_url: Mapped[str | None] = mapped_column(String(1000), nullable=True)
-    uploaded_at: Mapped[str] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    uploaded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     access_count: Mapped[int] = mapped_column(Integer, default=0)
     question_count: Mapped[int] = mapped_column(Integer, default=0)
     vector_status: Mapped[str] = mapped_column(String(50), default="PENDING")
@@ -34,8 +36,8 @@ class RagChatSessionEntity(Base):
     message_count: Mapped[int] = mapped_column(Integer, default=0)
     is_pinned: Mapped[bool] = mapped_column(Boolean, default=False)
     knowledge_base_ids: Mapped[str] = mapped_column(Text, nullable=True)  # JSON array of IDs
-    created_at: Mapped[str] = mapped_column(DateTime(timezone=True), server_default=func.now())
-    updated_at: Mapped[str] = mapped_column(
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
 

@@ -1,5 +1,7 @@
 """LLM Provider SQLAlchemy ORM model."""
 
+from datetime import datetime
+
 from sqlalchemy import String, Boolean, Float, Text, DateTime, func
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -23,10 +25,10 @@ class LlmProviderEntity(Base):
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     voice_asr_config: Mapped[str | None] = mapped_column(Text, nullable=True)  # JSON
     voice_tts_config: Mapped[str | None] = mapped_column(Text, nullable=True)  # JSON
-    created_at: Mapped[str] = mapped_column(
+    created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
-    updated_at: Mapped[str] = mapped_column(
+    updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
     )
 

@@ -25,7 +25,7 @@ class Settings(BaseSettings):
     db_port: int = 5432
     db_name: str = "interview_guide"
     db_user: str = "postgres"
-    db_password: str = "postgres"
+    db_password: str = "123456"
 
     @property
     def database_url(self) -> str:

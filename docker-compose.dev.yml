@@ -58,7 +58,7 @@ services:
     volumes:
       - rustfs_data:/data
     healthcheck:
-      test: ["CMD-SHELL", "timeout 3 sh -c 'cat < /dev/null > /dev/tcp/localhost/9000' || exit 1"]
+      test: ["CMD-SHELL", "nc -z localhost 9000 || exit 1"]
       interval: 5s
       timeout: 3s
       retries: 5
@@ -75,7 +75,10 @@ services:
     working_dir: /app
     command: >
       sh -c "
-      apt-get update && apt-get install -y --no-install-recommends build-essential libpq-dev libpango-1.0-0 libgdk-pixbuf2.0-0 libffi8 libcairo2 libpangocairo-1.0-0 &&
+      sed -i 's|deb.debian.org|mirrors.tuna.tsinghua.edu.cn|g' /etc/apt/sources.list.d/debian.sources &&
+      sed -i 's|security.debian.org|mirrors.tuna.tsinghua.edu.cn|g' /etc/apt/sources.list.d/debian.sources &&
+      apt-get update && apt-get install -y --no-install-recommends build-essential libpq-dev libpango-1.0-0 libgdk-pixbuf-xlib-2.0-0 libffi8 libcairo2 libpangocairo-1.0-0 &&
+      pip config set global.index-url https://pypi.tuna.tsinghua.edu.cn/simple &&
       pip install --no-cache-dir -e . &&
       uvicorn app.main:app --host 0.0.0.0 --port 8080 --reload
       "

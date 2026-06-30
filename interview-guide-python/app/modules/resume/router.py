@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.common.result import Result
 from app.common.rate_limit import rate_limit
 from app.infrastructure.database import get_db
-from app.modules.resume.schemas import ResumeListItem, ResumeDetail, UploadResponse
+from app.modules.resume.schemas import ResumeListItem, ResumeDetail, UploadResponse, ResumeStats
 from app.modules.resume.service import resume_service
 
 router = APIRouter(prefix="/api/resumes", tags=["简历管理"])
@@ -72,6 +72,12 @@ async def reanalyze(
 ) -> Result[None]:
     await resume_service.reanalyze(session, resume_id)
     return Result.success()
+
+
+@router.get("/statistics")
+async def get_statistics(session: AsyncSession = Depends(get_db)) -> Result[ResumeStats]:
+    stats = await resume_service.get_statistics(session)
+    return Result.success(data=stats)
 
 
 @router.get("/health")
