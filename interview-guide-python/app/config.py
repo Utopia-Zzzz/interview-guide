@@ -71,8 +71,8 @@ class Settings(BaseSettings):
 
     # ── S3 / File Storage ───────────────────────────────────
     s3_endpoint: str = "http://localhost:9000"
-    s3_access_key: str = ""
-    s3_secret_key: str = ""
+    s3_access_key: str = "rustfsadmin"
+    s3_secret_key: str = "rustfsadmin"
     s3_bucket: str = "interview-guide"
     s3_region: str = "us-east-1"
 
