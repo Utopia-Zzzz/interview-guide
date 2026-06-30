@@ -145,7 +145,7 @@ class ResumeService:
 
         # Trigger async analysis via LangGraph (non-blocking)
         import asyncio
-        asyncio.create_task(self._run_analysis(saved.id, resume_text, session))
+        asyncio.create_task(self._run_analysis(saved.id, resume_text))
 
         return UploadResponse(
             analysis=None,
@@ -157,42 +157,46 @@ class ResumeService:
             duplicate=False,
         )
 
-    async def _run_analysis(self, resume_id: int, resume_text: str, session: AsyncSession):
+    async def _run_analysis(self, resume_id: int, resume_text: str):
         """Run resume analysis asynchronously via LangGraph."""
         from app.modules.resume.graphs.analysis_graph import build_resume_analysis_graph
+        from app.infrastructure.database import AsyncSessionLocal
 
-        await update_analyze_status(session, resume_id, "PROCESSING")
-        try:
-            graph = build_resume_analysis_graph()
-            result = await graph.ainvoke({
-                "resume_id": resume_id,
-                "resume_text": resume_text,
-            })
+        async with AsyncSessionLocal() as session:
+            await update_analyze_status(session, resume_id, "PROCESSING")
+            try:
+                graph = build_resume_analysis_graph()
+                result = await graph.ainvoke({
+                    "resume_id": resume_id,
+                    "resume_text": resume_text,
+                })
 
-            if result.get("status") == "COMPLETED" and result.get("analysis_result"):
-                ar = result["analysis_result"]
-                analysis = ResumeAnalysisEntity(
-                    resume_id=resume_id,
-                    overall_score=ar.overallScore,
-                    content_score=ar.scoreDetail.contentScore,
-                    structure_score=ar.scoreDetail.structureScore,
-                    skill_match_score=ar.scoreDetail.skillMatchScore,
-                    expression_score=ar.scoreDetail.expressionScore,
-                    project_score=ar.scoreDetail.projectScore,
-                    summary=ar.summary,
-                    strengths_json=json.dumps(ar.strengths, ensure_ascii=False),
-                    suggestions_json=json.dumps(
-                        [s.model_dump() for s in ar.suggestions], ensure_ascii=False
-                    ),
-                )
-                await save_analysis(session, analysis)
-                await update_analyze_status(session, resume_id, "COMPLETED")
-                logger.info(f"Resume {resume_id} analysis completed: score={ar.overallScore}")
-            else:
-                raise Exception(result.get("error_message", "分析失败"))
-        except Exception as e:
-            logger.error(f"Resume {resume_id} analysis failed: {e}")
-            await update_analyze_status(session, resume_id, "FAILED", str(e))
+                if result.get("status") == "COMPLETED" and result.get("analysis_result"):
+                    ar = result["analysis_result"]
+                    analysis = ResumeAnalysisEntity(
+                        resume_id=resume_id,
+                        overall_score=ar.overallScore,
+                        content_score=ar.scoreDetail.contentScore,
+                        structure_score=ar.scoreDetail.structureScore,
+                        skill_match_score=ar.scoreDetail.skillMatchScore,
+                        expression_score=ar.scoreDetail.expressionScore,
+                        project_score=ar.scoreDetail.projectScore,
+                        summary=ar.summary,
+                        strengths_json=json.dumps(ar.strengths, ensure_ascii=False),
+                        suggestions_json=json.dumps(
+                            [s.model_dump() for s in ar.suggestions], ensure_ascii=False
+                        ),
+                    )
+                    await save_analysis(session, analysis)
+                    await update_analyze_status(session, resume_id, "COMPLETED")
+                    await session.commit()
+                    logger.info(f"Resume {resume_id} analysis completed: score={ar.overallScore}")
+                else:
+                    raise Exception(result.get("error_message", "分析失败"))
+            except Exception as e:
+                logger.error(f"Resume {resume_id} analysis failed: {e}")
+                await update_analyze_status(session, resume_id, "FAILED", str(e))
+                await session.commit()
 
     async def get_all_resumes(self, session: AsyncSession) -> list[ResumeListItem]:
         entities = await find_all_resumes(session)
