@@ -12,7 +12,6 @@ import logging
 from typing import Optional, TypedDict
 
 from langgraph.graph import StateGraph, END
-from langgraph.checkpoint.memory import MemorySaver
 from langgraph.types import Send
 from pydantic import BaseModel, Field
 
@@ -264,5 +263,4 @@ def build_question_generation_graph() -> StateGraph:
     builder.add_edge("generate_resume_questions", "merge_questions")
     builder.add_conditional_edges("merge_questions", after_merge)
 
-    checkpointer = MemorySaver()
-    return builder.compile(checkpointer=checkpointer)
+    return builder.compile()

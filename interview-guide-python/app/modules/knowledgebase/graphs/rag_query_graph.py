@@ -9,7 +9,6 @@ import logging
 from typing import Optional, TypedDict
 
 from langgraph.graph import StateGraph, END
-from langgraph.checkpoint.memory import MemorySaver
 from langchain_core.documents import Document
 from pydantic import BaseModel, Field
 
@@ -157,4 +156,4 @@ def build_rag_query_graph() -> StateGraph:
     builder.add_edge("resolve_search_params", "vector_search")
     builder.add_conditional_edges("vector_search", after_vector_search)
     builder.add_edge("generate_answer", END)
-    return builder.compile(checkpointer=MemorySaver())
+    return builder.compile()

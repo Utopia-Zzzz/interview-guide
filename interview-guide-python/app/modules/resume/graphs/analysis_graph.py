@@ -14,7 +14,6 @@ import logging
 from typing import Optional, TypedDict
 
 from langgraph.graph import StateGraph, END
-from langgraph.checkpoint.memory import MemorySaver
 from pydantic import BaseModel, Field
 
 from app.ai.structured_output import StructuredOutputInvoker
@@ -164,5 +163,4 @@ def build_resume_analysis_graph() -> StateGraph:
     builder.add_conditional_edges("grade_resume", after_grade)
     builder.add_edge("store_results", END)
 
-    checkpointer = MemorySaver()
-    return builder.compile(checkpointer=checkpointer)
+    return builder.compile()

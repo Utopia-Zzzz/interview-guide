@@ -8,7 +8,6 @@ import logging
 from typing import Optional, TypedDict
 
 from langgraph.graph import StateGraph, END
-from langgraph.checkpoint.memory import MemorySaver
 from pydantic import BaseModel, Field
 
 from app.ai.structured_output import StructuredOutputInvoker
@@ -82,4 +81,4 @@ def build_jd_parse_graph() -> StateGraph:
     builder.add_conditional_edges("sanitize_input", after_sanitize)
     builder.add_conditional_edges("parse_with_llm", after_parse)
     builder.add_edge("validate_result", END)
-    return builder.compile(checkpointer=MemorySaver())
+    return builder.compile()

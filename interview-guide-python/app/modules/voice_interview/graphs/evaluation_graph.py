@@ -8,7 +8,6 @@ import logging
 from typing import Optional, TypedDict
 
 from langgraph.graph import StateGraph, END
-from langgraph.checkpoint.memory import MemorySaver
 from pydantic import BaseModel, Field
 
 from app.ai.structured_output import StructuredOutputInvoker
@@ -131,4 +130,4 @@ def build_voice_evaluation_graph() -> StateGraph:
     builder.set_entry_point("extract_qa_pairs")
     builder.add_conditional_edges("extract_qa_pairs", after_extract)
     builder.add_edge("evaluate_answers", END)
-    return builder.compile(checkpointer=MemorySaver())
+    return builder.compile()

@@ -8,7 +8,6 @@ import logging
 from typing import Optional, TypedDict
 
 from langgraph.graph import StateGraph, END
-from langgraph.checkpoint.memory import MemorySaver
 from langchain_text_splitters import TokenTextSplitter
 
 from app.infrastructure.vector_store import get_vector_store
@@ -111,4 +110,4 @@ def build_vectorization_graph() -> StateGraph:
     builder.set_entry_point("chunk_document")
     builder.add_conditional_edges("chunk_document", after_chunk)
     builder.add_edge("vectorize_chunks", END)
-    return builder.compile(checkpointer=MemorySaver())
+    return builder.compile()
