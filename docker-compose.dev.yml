@@ -4,6 +4,9 @@
 # 清除数据：docker compose -f docker-compose.dev.yml down -v
 
 services:
+  # =========================================
+  # 1. PostgreSQL 数据库 + pgvector
+  # =========================================
   postgres:
     image: pgvector/pgvector:pg16
     container_name: interview-postgres
@@ -22,8 +25,11 @@ services:
       timeout: 5s
       retries: 5
 
+  # =========================================
+  # 2. Redis 缓存服务
+  # =========================================
   redis:
-    image: redis:7
+    image: redis:7-alpine
     container_name: interview-redis
     ports:
       - "6379:6379"
@@ -35,6 +41,9 @@ services:
       timeout: 3s
       retries: 5
 
+  # =========================================
+  # 3. RustFS 对象存储 (S3 兼容)
+  # =========================================
   rustfs:
     image: rustfs/rustfs:latest
     container_name: interview-rustfs
@@ -53,6 +62,58 @@ services:
       interval: 5s
       timeout: 3s
       retries: 5
+
+  # =========================================
+  # 4. Python 后端开发服务 (FastAPI + LangGraph)
+  # -----------------------------------------
+  # 挂载源码目录，代码变更后 uvicorn --reload 自动重载
+  # 首次启动安装系统依赖（asyncpg 编译链 + WeasyPrint 运行时库）+ Python 依赖
+  # =========================================
+  app:
+    image: python:3.12-slim
+    container_name: interview-app-dev
+    working_dir: /app
+    command: >
+      sh -c "
+      apt-get update && apt-get install -y --no-install-recommends build-essential libpq-dev libpango-1.0-0 libgdk-pixbuf2.0-0 libffi8 libcairo2 libpangocairo-1.0-0 &&
+      pip install --no-cache-dir -e . &&
+      uvicorn app.main:app --host 0.0.0.0 --port 8080 --reload
+      "
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./interview-guide-python:/app
+    environment:
+      # === 服务器 ===
+      SERVER_PORT: 8080
+      SERVER_HOST: "0.0.0.0"
+      # === 数据库 ===
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: ${POSTGRES_DB:-interview_guide}
+      DB_USER: ${POSTGRES_USER:-postgres}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:-123456}
+      # === Redis ===
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      # === S3 / RustFS ===
+      S3_ENDPOINT: http://rustfs:9000
+      S3_ACCESS_KEY: ${RUSTFS_ACCESS_KEY:-rustfsadmin}
+      S3_SECRET_KEY: ${RUSTFS_SECRET_KEY:-rustfsadmin}
+      S3_BUCKET: interview-guide
+      S3_REGION: us-east-1
+      # === AI Provider ===
+      DASHSCOPE_API_KEY: ${DASHSCOPE_API_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      # === API Key 加密密钥 ===
+      API_KEY_ENCRYPTION_SECRET: ${API_KEY_ENCRYPTION_SECRET:-change-me-in-production}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rustfs:
+        condition: service_healthy
 
 # 首次启动后，浏览器访问 http://localhost:9001
 # 使用 ${RUSTFS_ACCESS_KEY} / ${RUSTFS_SECRET_KEY} 登录，手动创建名为 interview-guide 的 bucket
