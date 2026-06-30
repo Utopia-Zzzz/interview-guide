@@ -30,11 +30,11 @@ export default function VoiceInterviewEvaluationPage() {
     setError(null);
 
     try {
-      const status = await voiceInterviewApi.getEvaluation(parseInt(sessionId));
+      const status = await voiceInterviewApi.getEvaluation(sessionId);
       handleStatusResponse(status);
     } catch {
       try {
-        const status = await voiceInterviewApi.generateEvaluation(parseInt(sessionId));
+        const status = await voiceInterviewApi.generateEvaluation(sessionId);
         handleStatusResponse(status);
       } catch (err) {
         console.error('Failed to trigger evaluation:', err);
@@ -68,7 +68,7 @@ export default function VoiceInterviewEvaluationPage() {
       if (!sessionId) return;
 
       try {
-        const response = await voiceInterviewApi.getEvaluation(parseInt(sessionId));
+        const response = await voiceInterviewApi.getEvaluation(sessionId);
         const status = response.evaluateStatus;
         setEvaluateStatus(status);
 
@@ -95,7 +95,7 @@ export default function VoiceInterviewEvaluationPage() {
     setEvaluateStatus(null);
 
     try {
-      const status = await voiceInterviewApi.generateEvaluation(parseInt(sessionId));
+      const status = await voiceInterviewApi.generateEvaluation(sessionId);
       handleStatusResponse(status);
     } catch (err) {
       console.error('Failed to retry evaluation:', err);

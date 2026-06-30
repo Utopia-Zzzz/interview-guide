@@ -62,6 +62,10 @@ async def list_schedules(
             companyName=e.company_name,
             position=e.position,
             interviewTime=e.interview_time,
+            interviewType=e.interview_type,
+            meetingLink=e.meeting_link,
+            roundNumber=e.round_number,
+            interviewer=e.interviewer,
             status=e.status,
             notes=e.notes,
             createdAt=e.created_at,
@@ -86,7 +90,10 @@ async def create_schedule(
         company_name=request.companyName,
         position=request.position,
         interview_time=request.interviewTime,
-        location=request.meetingLink or request.interviewType or "",
+        meeting_link=request.meetingLink,
+        interview_type=request.interviewType,
+        round_number=request.roundNumber,
+        interviewer=request.interviewer,
         notes=request.notes,
         status="PENDING",
     )
@@ -96,6 +103,10 @@ async def create_schedule(
         companyName=saved.company_name,
         position=saved.position,
         interviewTime=saved.interview_time,
+        interviewType=saved.interview_type,
+        meetingLink=saved.meeting_link,
+        roundNumber=saved.round_number,
+        interviewer=saved.interviewer,
         status=saved.status,
         notes=saved.notes,
         createdAt=saved.created_at,
@@ -115,7 +126,10 @@ async def get_schedule(
         raise BusinessException(ErrorCode.NOT_FOUND, "面试日程不存在")
     return Result.success(data=InterviewScheduleItem(
         id=e.id, companyName=e.company_name, position=e.position,
-        interviewTime=e.interview_time, status=e.status, notes=e.notes,
+        interviewTime=e.interview_time, interviewType=e.interview_type,
+        meetingLink=e.meeting_link, roundNumber=e.round_number,
+        interviewer=e.interviewer,
+        status=e.status, notes=e.notes,
         createdAt=e.created_at, updatedAt=e.updated_at,
     ))
 
@@ -135,11 +149,41 @@ async def update_schedule(
     e.company_name = request.companyName
     e.position = request.position
     e.interview_time = request.interviewTime
+    e.meeting_link = request.meetingLink
+    e.interview_type = request.interviewType
+    e.round_number = request.roundNumber
+    e.interviewer = request.interviewer
     e.notes = request.notes
     await session.flush()
     return Result.success(data=InterviewScheduleItem(
         id=e.id, companyName=e.company_name, position=e.position,
-        interviewTime=e.interview_time, status=e.status, notes=e.notes,
+        interviewTime=e.interview_time, interviewType=e.interview_type,
+        meetingLink=e.meeting_link, roundNumber=e.round_number,
+        interviewer=e.interviewer,
+        status=e.status, notes=e.notes,
+        createdAt=e.created_at, updatedAt=e.updated_at,
+    ))
+
+
+@router.patch("/{schedule_id}/status")
+async def patch_update_status(
+    schedule_id: int, status: str = Query(...),
+    session: AsyncSession = Depends(get_db),
+) -> Result[InterviewScheduleItem]:
+    from app.modules.schedule.repository import find_by_id as find_schedule_by_id
+    from app.common.error_code import ErrorCode
+    from app.common.exceptions import BusinessException
+    e = await find_schedule_by_id(session, schedule_id)
+    if not e:
+        raise BusinessException(ErrorCode.NOT_FOUND, "面试日程不存在")
+    e.status = status
+    await session.flush()
+    return Result.success(data=InterviewScheduleItem(
+        id=e.id, companyName=e.company_name, position=e.position,
+        interviewTime=e.interview_time, interviewType=e.interview_type,
+        meetingLink=e.meeting_link, roundNumber=e.round_number,
+        interviewer=e.interviewer,
+        status=e.status, notes=e.notes,
         createdAt=e.created_at, updatedAt=e.updated_at,
     ))
 
@@ -168,6 +212,9 @@ async def update_status(
     await session.flush()
     return Result.success(data=InterviewScheduleItem(
         id=e.id, companyName=e.company_name, position=e.position,
-        interviewTime=e.interview_time, status=e.status, notes=e.notes,
+        interviewTime=e.interview_time, interviewType=e.interview_type,
+        meetingLink=e.meeting_link, roundNumber=e.round_number,
+        interviewer=e.interviewer,
+        status=e.status, notes=e.notes,
         createdAt=e.created_at, updatedAt=e.updated_at,
     ))

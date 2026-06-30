@@ -26,11 +26,11 @@ logger = logging.getLogger(__name__)
 # ── Pydantic models for structured LLM output ──────────────────────
 
 class ScoreDetail(BaseModel):
-    contentScore: int = Field(ge=0, le=15, description="内容完整性评分 (0-15)")
-    structureScore: int = Field(ge=0, le=15, description="结构清晰度评分 (0-15)")
-    skillMatchScore: int = Field(ge=0, le=20, description="技能匹配度评分 (0-20)")
-    expressionScore: int = Field(ge=0, le=10, description="表达专业性评分 (0-10)")
-    projectScore: int = Field(ge=0, le=40, description="项目经验评分 (0-40)")
+    contentScore: int = Field(ge=0, le=25, description="内容完整性评分 (0-25)")
+    structureScore: int = Field(ge=0, le=20, description="结构清晰度评分 (0-20)")
+    skillMatchScore: int = Field(ge=0, le=25, description="技能匹配度评分 (0-25)")
+    expressionScore: int = Field(ge=0, le=15, description="表达专业性评分 (0-15)")
+    projectScore: int = Field(ge=0, le=15, description="项目经验评分 (0-15)")
 
 
 class Suggestion(BaseModel):

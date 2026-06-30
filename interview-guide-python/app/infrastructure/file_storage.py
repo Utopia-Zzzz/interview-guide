@@ -58,3 +58,23 @@ async def delete_file(storage_key: str):
         region_name=settings.s3_region,
     ) as s3:
         await s3.delete_object(Bucket=settings.s3_bucket, Key=storage_key)
+
+
+async def stream_file(storage_key: str):
+    """从 S3 流式读取文件内容，返回异步生成器."""
+    session = aioboto3.Session()
+    async with session.client(
+        "s3",
+        endpoint_url=settings.s3_endpoint,
+        aws_access_key_id=settings.s3_access_key,
+        aws_secret_access_key=settings.s3_secret_key,
+        region_name=settings.s3_region,
+    ) as s3:
+        response = await s3.get_object(Bucket=settings.s3_bucket, Key=storage_key)
+        body = response["Body"]
+        chunk_size = 64 * 1024  # 64KB
+        while True:
+            chunk = await body.read(chunk_size)
+            if not chunk:
+                break
+            yield chunk

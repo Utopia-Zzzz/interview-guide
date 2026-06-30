@@ -17,7 +17,7 @@ export interface CreateSessionRequest {
 }
 
 export interface SessionResponse {
-  sessionId: number;
+  sessionId: string;
   roleType: string;
   currentPhase: string;
   status: string;
@@ -28,7 +28,7 @@ export interface SessionResponse {
 
 export interface InterviewMessage {
   id: number;
-  sessionId: number;
+  sessionId: string;
   messageType: string;
   phase: string;
   userRecognizedText: string;
@@ -49,7 +49,7 @@ export interface VoiceAnswerDetail {
 }
 
 export interface VoiceEvaluationDetail {
-  sessionId: number;
+  sessionId: string;
   totalQuestions: number;
   overallScore: number;
   overallFeedback: string;
@@ -71,7 +71,7 @@ export interface EvaluationStatusResponse {
  * Session metadata for history list
  */
 export interface SessionMeta {
-  sessionId: number;
+  sessionId: string;
   roleType: string;
   status: string;
   currentPhase: string;
@@ -163,21 +163,21 @@ export const voiceInterviewApi = {
   /**
    * 获取会话详情
    */
-  async getSession(sessionId: number): Promise<SessionResponse> {
+  async getSession(sessionId: string): Promise<SessionResponse> {
     return request.get<SessionResponse>(`/api/voice-interview/sessions/${sessionId}`);
   },
 
   /**
    * 结束会话
    */
-  async endSession(sessionId: number): Promise<void> {
+  async endSession(sessionId: string): Promise<void> {
     return request.post<void>(`/api/voice-interview/sessions/${sessionId}/end`);
   },
 
   /**
    * 获取会话消息列表
    */
-  async getMessages(sessionId: number): Promise<InterviewMessage[]> {
+  async getMessages(sessionId: string): Promise<InterviewMessage[]> {
     return request.get<InterviewMessage[]>(
       `/api/voice-interview/sessions/${sessionId}/messages`
     );
@@ -186,7 +186,7 @@ export const voiceInterviewApi = {
   /**
    * 获取面试评估状态和结果（轮询）
    */
-  async getEvaluation(sessionId: number): Promise<EvaluationStatusResponse> {
+  async getEvaluation(sessionId: string): Promise<EvaluationStatusResponse> {
     return request.get<EvaluationStatusResponse>(
       `/api/voice-interview/sessions/${sessionId}/evaluation`
     );
@@ -195,7 +195,7 @@ export const voiceInterviewApi = {
   /**
    * 触发异步评估生成
    */
-  async generateEvaluation(sessionId: number): Promise<EvaluationStatusResponse> {
+  async generateEvaluation(sessionId: string): Promise<EvaluationStatusResponse> {
     return request.post<EvaluationStatusResponse>(
       `/api/voice-interview/sessions/${sessionId}/evaluation`
     );
@@ -204,7 +204,7 @@ export const voiceInterviewApi = {
   /**
    * Pause interview session
    */
-  async pauseSession(sessionId: number, reason: string = 'user_initiated'): Promise<void> {
+  async pauseSession(sessionId: string, reason: string = 'user_initiated'): Promise<void> {
     return request.put(
       `/api/voice-interview/sessions/${sessionId}/pause`,
       { reason }
@@ -214,7 +214,7 @@ export const voiceInterviewApi = {
   /**
    * Resume interview session
    */
-  async resumeSession(sessionId: number): Promise<SessionResponse> {
+  async resumeSession(sessionId: string): Promise<SessionResponse> {
     return request.put<SessionResponse>(
       `/api/voice-interview/sessions/${sessionId}/resume`
     );
@@ -236,7 +236,7 @@ export const voiceInterviewApi = {
   /**
    * 删除语音面试会话
    */
-  async deleteSession(sessionId: number): Promise<void> {
+  async deleteSession(sessionId: string): Promise<void> {
     return request.delete(`/api/voice-interview/sessions/${sessionId}`);
   },
 
@@ -252,7 +252,7 @@ export class VoiceInterviewWebSocket {
   private maxReconnectAttempts = 3;
   private reconnectDelay = 2000;
 
-  constructor(_sessionId: number, url: string, handlers: WebSocketEventHandlers) {
+  constructor(_sessionId: string, url: string, handlers: WebSocketEventHandlers) {
     this.url = url;
     this.handlers = handlers;
   }
@@ -401,7 +401,7 @@ export class VoiceInterviewWebSocket {
  * 创建并连接 WebSocket
  */
 export function connectWebSocket(
-  sessionId: number,
+  sessionId: string,
   webSocketUrl: string,
   handlers: WebSocketEventHandlers
 ): VoiceInterviewWebSocket {

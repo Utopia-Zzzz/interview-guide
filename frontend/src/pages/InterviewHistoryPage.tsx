@@ -42,7 +42,7 @@ interface UnifiedInterviewItem {
   actualDuration?: number;
   createdAt: string;
   resumeId?: number;
-  voiceSessionId?: number;
+  voiceSessionId?: string;
 }
 
 interface InterviewStats {
@@ -261,7 +261,7 @@ export default function InterviewHistoryPage({ onBack: _onBack, onViewInterview,
         id: `voice-${session.sessionId}`,
         type: 'voice' as const,
         title: session.roleType,
-        sessionId: String(session.sessionId),
+        sessionId: session.sessionId,
         status: session.status,
         evaluateStatus: session.evaluateStatus,
         evaluateError: session.evaluateError,

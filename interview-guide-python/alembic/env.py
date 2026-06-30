@@ -37,7 +37,7 @@ try:
 except ImportError:
     pass
 try:
-    from app.modules.knowledgebase.rag_chat.models import RagChatSessionEntity, RagChatMessageEntity
+    from app.modules.rag_chat.models import RagChatSessionEntity, RagChatMessageEntity
 except ImportError:
     pass
 try:

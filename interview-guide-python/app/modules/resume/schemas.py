@@ -7,11 +7,11 @@ from pydantic import BaseModel, Field
 
 
 class ScoreDetail(BaseModel):
-    contentScore: int = Field(ge=0, le=15)
-    structureScore: int = Field(ge=0, le=15)
-    skillMatchScore: int = Field(ge=0, le=20)
-    expressionScore: int = Field(ge=0, le=10)
-    projectScore: int = Field(ge=0, le=40)
+    contentScore: int = Field(ge=0, le=25)
+    structureScore: int = Field(ge=0, le=20)
+    skillMatchScore: int = Field(ge=0, le=25)
+    expressionScore: int = Field(ge=0, le=15)
+    projectScore: int = Field(ge=0, le=15)
 
 
 class Suggestion(BaseModel):
@@ -30,9 +30,15 @@ class ResumeAnalysisResponse(BaseModel):
     originalText: str
 
 
+class StorageInfo(BaseModel):
+    fileKey: str
+    fileUrl: str
+    resumeId: Optional[int] = None
+
+
 class UploadResponse(BaseModel):
-    resume: dict
-    storage: dict
+    analysis: Optional[ResumeAnalysisResponse] = None
+    storage: StorageInfo
     duplicate: bool = False
     message: Optional[str] = None
 

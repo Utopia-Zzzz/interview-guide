@@ -32,6 +32,7 @@ from app.modules.resume.schemas import (
     AnalysisItem,
     InterviewItem,
     UploadResponse,
+    StorageInfo,
     ScoreDetail,
     Suggestion,
     ResumeAnalysisResponse,
@@ -41,6 +42,35 @@ from app.modules.resume.schemas import (
 logger = logging.getLogger(__name__)
 
 MAX_FILE_SIZE = 10 * 1024 * 1024  # 10 MB
+
+
+def _build_analysis_response(entity: ResumeAnalysisEntity) -> ResumeAnalysisResponse:
+    """Convert a ResumeAnalysisEntity to ResumeAnalysisResponse."""
+    strengths = []
+    suggestions = []
+    try:
+        if entity.strengths_json:
+            strengths = json.loads(entity.strengths_json)
+        if entity.suggestions_json:
+            raw_suggestions = json.loads(entity.suggestions_json)
+            suggestions = [Suggestion(**s) for s in raw_suggestions]
+    except (json.JSONDecodeError, TypeError):
+        pass
+
+    return ResumeAnalysisResponse(
+        overallScore=entity.overall_score,
+        scoreDetail=ScoreDetail(
+            contentScore=entity.content_score,
+            structureScore=entity.structure_score,
+            skillMatchScore=entity.skill_match_score,
+            expressionScore=entity.expression_score,
+            projectScore=entity.project_score,
+        ),
+        summary=entity.summary,
+        strengths=strengths,
+        suggestions=suggestions,
+        originalText="",
+    )
 
 
 def _format_file_size(size: int) -> str:
@@ -73,10 +103,14 @@ class ResumeService:
         file_hash = await calculate_file_hash(content)
         existing = await find_resume_by_hash(session, file_hash)
         if existing:
+            latest = await find_latest_analysis(session, existing.id)
             return UploadResponse(
-                resume={"id": existing.id, "filename": existing.original_filename,
-                         "analyzeStatus": existing.analyze_status},
-                storage={"fileKey": existing.storage_key, "fileUrl": existing.storage_url or ""},
+                analysis=_build_analysis_response(latest) if latest else None,
+                storage=StorageInfo(
+                    fileKey=existing.storage_key,
+                    fileUrl=existing.storage_url or "",
+                    resumeId=existing.id,
+                ),
                 duplicate=True,
                 message="检测到相同简历，已返回历史分析结果",
             )
@@ -114,9 +148,12 @@ class ResumeService:
         asyncio.create_task(self._run_analysis(saved.id, resume_text, session))
 
         return UploadResponse(
-            resume={"id": saved.id, "filename": saved.original_filename,
-                     "analyzeStatus": "PENDING"},
-            storage={"fileKey": storage_key, "fileUrl": storage_url, "resumeId": saved.id},
+            analysis=None,
+            storage=StorageInfo(
+                fileKey=storage_key,
+                fileUrl=storage_url,
+                resumeId=saved.id,
+            ),
             duplicate=False,
         )
 
@@ -244,11 +281,11 @@ table{{width:100%;border-collapse:collapse}}td,th{{padding:8px;border:1px solid 
 <p>分析时间: {latest.analyzed_at}</p>
 <div class="score">{latest.overall_score}/100</div>
 <h2>各维度评分</h2><table>
-<tr><td>内容完整性</td><td>{latest.content_score}/15</td></tr>
-<tr><td>结构清晰度</td><td>{latest.structure_score}/15</td></tr>
-<tr><td>技能匹配度</td><td>{latest.skill_match_score}/20</td></tr>
-<tr><td>表达专业性</td><td>{latest.expression_score}/10</td></tr>
-<tr><td>项目经验</td><td>{latest.project_score}/40</td></tr></table>
+<tr><td>内容完整性</td><td>{latest.content_score}/25</td></tr>
+<tr><td>结构清晰度</td><td>{latest.structure_score}/20</td></tr>
+<tr><td>技能匹配度</td><td>{latest.skill_match_score}/25</td></tr>
+<tr><td>表达专业性</td><td>{latest.expression_score}/15</td></tr>
+<tr><td>项目经验</td><td>{latest.project_score}/15</td></tr></table>
 <h2>综合评价</h2><p>{latest.summary}</p></body></html>"""
 
         pdf_bytes = await export_to_pdf(html)

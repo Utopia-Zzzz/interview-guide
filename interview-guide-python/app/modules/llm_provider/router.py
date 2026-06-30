@@ -83,6 +83,9 @@ async def get_asr_config() -> Result[VoiceAsrConfig]:
 @rate_limit(max_requests=5, window_seconds=1, dimension="global")
 async def update_asr_config(config: VoiceAsrConfig) -> Result[VoiceAsrConfig]:
     await llm_provider_service.update_asr_config(config)
+    # Mask the API key before returning
+    from app.modules.llm_provider.service import _mask_api_key
+    config.maskedApiKey = _mask_api_key(config.maskedApiKey)
     return Result.success(data=config)
 
 
@@ -97,6 +100,9 @@ async def get_tts_config() -> Result[VoiceTtsConfig]:
 @rate_limit(max_requests=5, window_seconds=1, dimension="global")
 async def update_tts_config(config: VoiceTtsConfig) -> Result[VoiceTtsConfig]:
     await llm_provider_service.update_tts_config(config)
+    # Mask the API key before returning
+    from app.modules.llm_provider.service import _mask_api_key
+    config.maskedApiKey = _mask_api_key(config.maskedApiKey)
     return Result.success(data=config)
 
 

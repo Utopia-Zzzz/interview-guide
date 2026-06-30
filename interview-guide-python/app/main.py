@@ -80,6 +80,16 @@ def _register_routers():
         app.include_router(voice_router)
     except ImportError:
         pass
+    try:
+        from app.modules.rag_chat.router import router as rag_chat_router
+        app.include_router(rag_chat_router)
+    except ImportError:
+        pass
+    try:
+        from app.modules.skill.router import router as skill_router
+        app.include_router(skill_router)
+    except ImportError:
+        pass
 
 
 # Initialize components that depend on the app object

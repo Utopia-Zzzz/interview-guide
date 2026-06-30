@@ -110,7 +110,7 @@ class TestProviderResponse(BaseModel):
 class VoiceAsrConfig(BaseModel):
     """ASR 语音识别配置，支持前端 camelCase 字段。"""
     model: str = Field(default="qwen3-asr-flash-realtime")
-    api_key: str = Field(default="", validation_alias="apiKey")
+    maskedApiKey: str = Field(default="", validation_alias="apiKey")
     # 前端额外字段，接受但不持久化
     url: Optional[str] = None
     language: Optional[str] = None
@@ -136,7 +136,7 @@ class VoiceTtsConfig(BaseModel):
     """TTS 语音合成配置，支持前端 camelCase 字段。"""
     model: str = Field(default="qwen3-tts-flash-realtime")
     voice: str = Field(default="Cherry")
-    api_key: str = Field(default="", validation_alias="apiKey")
+    maskedApiKey: str = Field(default="", validation_alias="apiKey")
     # 前端额外字段，接受但不持久化
     format: Optional[str] = None
     sample_rate: Optional[int] = Field(default=None, validation_alias="sampleRate")

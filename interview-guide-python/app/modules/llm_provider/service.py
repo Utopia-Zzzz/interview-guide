@@ -246,7 +246,7 @@ class LlmProviderService:
     async def get_asr_config(self) -> VoiceAsrConfig:
         return VoiceAsrConfig(
             model=settings.voice_asr_model,
-            api_key=settings.dashscope_api_key,
+            maskedApiKey=_mask_api_key(settings.dashscope_api_key),
         )
 
     async def update_asr_config(self, config: VoiceAsrConfig):
@@ -256,7 +256,7 @@ class LlmProviderService:
         return VoiceTtsConfig(
             model=settings.voice_tts_model,
             voice=settings.voice_tts_voice,
-            api_key=settings.dashscope_api_key,
+            maskedApiKey=_mask_api_key(settings.dashscope_api_key),
         )
 
     async def update_tts_config(self, config: VoiceTtsConfig):
@@ -266,7 +266,7 @@ class LlmProviderService:
     async def test_asr_config(self, config: VoiceAsrConfig) -> TestProviderResponse:
         # ASR connectivity test would use DashScope realtime API
         # For now, check that config values are present
-        if not config.api_key:
+        if not config.maskedApiKey:
             return TestProviderResponse(success=False, message="ASR API Key 未配置")
         return TestProviderResponse(success=True, message="ASR 配置有效")
 

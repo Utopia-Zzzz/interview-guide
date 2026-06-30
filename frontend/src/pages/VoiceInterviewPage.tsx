@@ -29,7 +29,7 @@ export default function VoiceInterviewPage() {
   const location = useLocation();
   const entryState = (location.state as {
     voiceConfig?: VoiceConfig;
-    voiceSessionId?: number;
+    voiceSessionId?: string;
   } | null) || {};
   const resumeSessionId = entryState.voiceSessionId;
   const queryParams = new URLSearchParams(location.search);
@@ -59,7 +59,7 @@ export default function VoiceInterviewPage() {
   const [messages, setMessages] = useState<{ role: 'user' | 'ai'; text: string; id: string }[]>([]);
   const [isAiSpeaking, setIsAiSpeaking] = useState(false);
   const [aiAudio, setAiAudio] = useState('');
-  const [sessionId, setSessionId] = useState<number | null>(null);
+  const [sessionId, setSessionId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [templateName, setTemplateName] = useState<string>('');
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -500,7 +500,7 @@ export default function VoiceInterviewPage() {
     setAiSpeaking,
   ]);
 
-  const connectWithHandlers = useCallback((sessionId: number, wsUrl: string) => {
+  const connectWithHandlers = useCallback((sessionId: string, wsUrl: string) => {
     setIsAsrReady(false);
     setTimeout(() => {
       try {
@@ -554,7 +554,7 @@ export default function VoiceInterviewPage() {
     }
   }, [connectWithHandlers]);
 
-  const handleResumeSession = useCallback(async (id: number) => {
+  const handleResumeSession = useCallback(async (id: string) => {
     setError(null);
     setConnectionStatus('connecting');
     setIsAsrReady(false);

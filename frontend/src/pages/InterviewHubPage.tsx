@@ -28,7 +28,7 @@ interface RecentInterviewItem {
   evaluateStatus?: string | null;
   overallScore: number | null;
   createdAt: string;
-  voiceSessionId?: number;
+  voiceSessionId?: string;
 }
 
 export default function InterviewHubPage() {
