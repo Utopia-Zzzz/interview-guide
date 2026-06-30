@@ -41,7 +41,7 @@ try:
 except ImportError:
     pass
 try:
-    from app.modules.voice_interview.models import VoiceInterviewSessionEntity, VoiceInterviewMessageEntity
+    from app.modules.voice_interview.models import VoiceInterviewSessionEntity, VoiceInterviewMessageEntity, VoiceInterviewEvaluationEntity
 except ImportError:
     pass
 try:

@@ -22,6 +22,9 @@ class KnowledgeBaseEntity(Base):
     storage_url: Mapped[str | None] = mapped_column(String(1000), nullable=True)
     uploaded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     access_count: Mapped[int] = mapped_column(Integer, default=0)
+    last_accessed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
     question_count: Mapped[int] = mapped_column(Integer, default=0)
     vector_status: Mapped[str] = mapped_column(String(50), default="PENDING")
     vector_error: Mapped[str | None] = mapped_column(Text, nullable=True)

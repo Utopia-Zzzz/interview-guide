@@ -52,5 +52,8 @@ class InterviewAnswerEntity(Base):
     feedback: Mapped[str | None] = mapped_column(Text, nullable=True)
     reference_answer: Mapped[str | None] = mapped_column(Text, nullable=True)
     key_points_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+    answered_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
 
     session: Mapped["InterviewSessionEntity"] = relationship(back_populates="answers")

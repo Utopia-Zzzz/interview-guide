@@ -15,6 +15,7 @@ class RagChatSessionEntity(Base):
     title: Mapped[str] = mapped_column(String(255), default="新对话")
     message_count: Mapped[int] = mapped_column(Integer, default=0)
     is_pinned: Mapped[bool] = mapped_column(Boolean, default=False)
+    status: Mapped[str] = mapped_column(String(20), default="ACTIVE")
     knowledge_base_ids: Mapped[str | None] = mapped_column(Text, nullable=True)  # JSON array of IDs
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
@@ -42,6 +43,12 @@ class RagChatMessageEntity(Base):
     content: Mapped[str] = mapped_column(Text, nullable=False)
     message_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     completed: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
+    )
 
     session: Mapped["RagChatSessionEntity"] = relationship(back_populates="messages")
 

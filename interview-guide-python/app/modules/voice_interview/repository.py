@@ -3,7 +3,7 @@
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.voice_interview.models import VoiceInterviewSessionEntity, VoiceInterviewMessageEntity
+from app.modules.voice_interview.models import VoiceInterviewSessionEntity, VoiceInterviewMessageEntity, VoiceInterviewEvaluationEntity
 
 
 async def find_all_sessions(session: AsyncSession) -> list[VoiceInterviewSessionEntity]:
@@ -63,3 +63,33 @@ async def save_message(
     await session.flush()
     await session.refresh(entity)
     return entity
+
+
+async def find_evaluation_by_session_db_id(
+    session: AsyncSession, session_db_id: int
+) -> VoiceInterviewEvaluationEntity | None:
+    """按 voice_interview_sessions.id (BigInteger) 查找评估记录。"""
+    result = await session.execute(
+        select(VoiceInterviewEvaluationEntity).where(
+            VoiceInterviewEvaluationEntity.session_id == session_db_id
+        )
+    )
+    return result.scalar_one_or_none()
+
+
+async def save_evaluation(
+    session: AsyncSession, entity: VoiceInterviewEvaluationEntity
+) -> VoiceInterviewEvaluationEntity:
+    session.add(entity)
+    await session.flush()
+    await session.refresh(entity)
+    return entity
+
+
+async def delete_evaluation_by_session_db_id(
+    session: AsyncSession, session_db_id: int
+):
+    entity = await find_evaluation_by_session_db_id(session, session_db_id)
+    if entity:
+        await session.delete(entity)
+        await session.flush()
