@@ -316,7 +316,7 @@ table{{width:100%;border-collapse:collapse}}td,th{{padding:8px;border:1px solid 
 
         await update_analyze_status(session, resume_id, "PENDING")
         import asyncio
-        asyncio.create_task(self._run_analysis(resume_id, entity.resume_text, session))
+        asyncio.create_task(self._run_analysis(resume_id, entity.resume_text))
 
     async def health(self) -> dict:
         return {"status": "UP", "service": "AI Interview Platform - Resume Service"}
