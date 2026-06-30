@@ -5,10 +5,31 @@ Mirrors Java LlmProviderRegistry behavior.
 
 import logging
 from typing import Optional
+from urllib.parse import urlparse
 
 from langchain_openai import ChatOpenAI, OpenAIEmbeddings
 
 logger = logging.getLogger(__name__)
+
+
+def _normalize_base_url(base_url: str) -> str:
+    """规范化 OpenAI 兼容 API 的 base_url。
+
+    LangChain ChatOpenAI / OpenAIEmbeddings 会把 `/chat/completions`、`/embeddings`
+    直接拼到 base_url 后面。若用户只填 `http://host:port`（无路径），拼接结果
+    是 `http://host:port/chat/completions`，而 LM Studio / vLLM / Ollama 等 OpenAI
+    兼容服务的端点固定为 `/v1/chat/completions`，会报 `Unexpected endpoint or method`。
+
+    规则：URL 没有路径（或路径仅为 `/`）时自动补 `/v1`；已有路径（如 `/api/v1`、
+    `/coding`）保持原样，避免破坏自定义路径。
+    """
+    if not base_url:
+        return base_url
+    parsed = urlparse(base_url)
+    path = parsed.path.rstrip("/")
+    if not path:
+        return base_url.rstrip("/") + "/v1"
+    return base_url.rstrip("/")
 
 
 class LlmProviderRegistry:
@@ -31,7 +52,7 @@ class LlmProviderRegistry:
         client = ChatOpenAI(
             model=model_name,
             openai_api_key=api_key,
-            openai_api_base=base_url,
+            openai_api_base=_normalize_base_url(base_url),
             temperature=temperature,
         )
         cls._chat_clients[provider_id] = client
@@ -59,7 +80,7 @@ class LlmProviderRegistry:
         model = OpenAIEmbeddings(
             model=model_name,
             openai_api_key=api_key,
-            openai_api_base=base_url,
+            openai_api_base=_normalize_base_url(base_url),
             dimensions=dimensions,
         )
         cls._embedding_models[provider_id] = model
