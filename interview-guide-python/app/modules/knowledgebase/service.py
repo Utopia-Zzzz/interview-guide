@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.common.error_code import ErrorCode
 from app.common.exceptions import BusinessException
 from app.infrastructure.file_storage import stream_file, delete_file
-from app.infrastructure.file_parser import calculate_file_hash, parse_document
+from app.infrastructure.file_parser import calculate_file_hash
 from app.infrastructure.database import AsyncSessionLocal
 from app.modules.knowledgebase.models import KnowledgeBaseEntity
 from app.modules.knowledgebase.repository import (
@@ -26,11 +26,23 @@ logger = logging.getLogger(__name__)
 MAX_FILE_SIZE = 20 * 1024 * 1024  # 20 MB
 
 
-async def _run_vectorization_background(kb_id: int, text_content: str) -> None:
-    """在后台异步执行向量化并更新知识库状态。"""
+async def _run_vectorization_background(kb_id: int, content_bytes: bytes, content_type: str) -> None:
+    """在后台异步执行文档解析+向量化并更新知识库状态。"""
     from app.modules.knowledgebase.graphs.vectorization_graph import build_vectorization_graph
 
     try:
+        # 1. 在独立线程中解析文档（Tika 是同步阻塞调用）
+        text_content = await asyncio.to_thread(_parse_document_sync, content_bytes, content_type)
+        if not text_content:
+            async with AsyncSessionLocal() as bg_session:
+                entity = await find_by_id(bg_session, kb_id)
+                if entity:
+                    entity.vector_status = "FAILED"
+                    entity.vector_error = "文档解析后内容为空"
+                    await bg_session.commit()
+            return
+
+        # 2. 运行向量化图
         graph = build_vectorization_graph()
         result = await graph.ainvoke({
             "kb_id": kb_id,
@@ -41,6 +53,7 @@ async def _run_vectorization_background(kb_id: int, text_content: str) -> None:
         chunk_count = result.get("chunk_count", 0)
         error_message = result.get("error_message")
 
+        # 3. 更新知识库状态
         async with AsyncSessionLocal() as bg_session:
             entity = await find_by_id(bg_session, kb_id)
             if entity:
@@ -62,6 +75,31 @@ async def _run_vectorization_background(kb_id: int, text_content: str) -> None:
                     await bg_session.commit()
         except Exception as db_err:
             logger.error("更新向量化失败状态异常: kbId=%d, error=%s", kb_id, db_err)
+
+
+def _parse_document_sync(file_content: bytes, content_type: str) -> str:
+    """同步解析文档（供 asyncio.to_thread 使用）。"""
+    from app.infrastructure.file_parser import SUPPORTED_TYPES
+    import tempfile
+    from pathlib import Path
+
+    if content_type not in SUPPORTED_TYPES:
+        raise ValueError(f"不支持的文件类型: {content_type}")
+
+    suffix = SUPPORTED_TYPES[content_type]
+    with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as tmp:
+        tmp.write(file_content)
+        tmp_path = tmp.name
+
+    try:
+        from tika import parser as tika_parser
+        parsed = tika_parser.from_file(tmp_path)
+        text = parsed.get("content", "")
+        if text is None:
+            text = ""
+        return text.strip()
+    finally:
+        Path(tmp_path).unlink(missing_ok=True)
 
 
 def _to_item(e: KnowledgeBaseEntity) -> KnowledgeBaseItem:
@@ -120,27 +158,9 @@ class KnowledgeBaseService:
         )
         saved = await save(session, entity)
 
-        # 后台异步启动向量化
-        try:
-            text_content = await parse_document(content, content_type)
-            if text_content:
-                asyncio.create_task(_run_vectorization_background(saved.id, text_content))
-                logger.info("向量化后台任务已启动: kbId=%d", saved.id)
-            else:
-                entity.vector_status = "FAILED"
-                entity.vector_error = "文档解析后内容为空"
-                await session.flush()
-                logger.warning("文档内容为空，跳过向量化: kbId=%d", saved.id)
-        except ValueError:
-            entity.vector_status = "FAILED"
-            entity.vector_error = f"不支持的文件类型: {content_type}"
-            await session.flush()
-            logger.warning("不支持的文件类型，跳过向量化: kbId=%d, type=%s", saved.id, content_type)
-        except Exception as e:
-            entity.vector_status = "FAILED"
-            entity.vector_error = f"文档解析失败: {str(e)[:400]}"
-            await session.flush()
-            logger.error("文档解析失败，跳过向量化: kbId=%d, error=%s", saved.id, e)
+        # 后台异步启动向量化（含文档解析）
+        asyncio.create_task(_run_vectorization_background(saved.id, content, content_type))
+        logger.info("向量化后台任务已启动: kbId=%d", saved.id)
 
         item = KnowledgeBaseItem(
             id=saved.id,
@@ -198,9 +218,8 @@ class KnowledgeBaseService:
         await session.flush()
 
         # 从文件存储读取内容并后台向量化
-        content_bytes = None
+        content_bytes = b""
         try:
-            content_bytes = b""
             async for chunk in stream_file(entity.storage_key):
                 content_bytes += chunk
         except Exception as e:
@@ -216,20 +235,10 @@ class KnowledgeBaseService:
             await session.flush()
             return
 
-        try:
-            text_content = await parse_document(content_bytes, entity.content_type)
-            if text_content:
-                asyncio.create_task(_run_vectorization_background(kb_id, text_content))
-                logger.info("重新向量化后台任务已启动: kbId=%d", kb_id)
-            else:
-                entity.vector_status = "FAILED"
-                entity.vector_error = "文档解析后内容为空"
-                await session.flush()
-        except Exception as e:
-            entity.vector_status = "FAILED"
-            entity.vector_error = f"文档解析失败: {str(e)[:400]}"
-            await session.flush()
-            logger.error("revectorize 解析失败: kbId=%d, error=%s", kb_id, e)
+        asyncio.create_task(
+            _run_vectorization_background(kb_id, content_bytes, entity.content_type)
+        )
+        logger.info("重新向量化后台任务已启动: kbId=%d", kb_id)
 
     async def get_download_stream(self, session: AsyncSession, kb_id: int):
         """Return (async_generator, filename, content_type) for streaming download."""
