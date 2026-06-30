@@ -9,8 +9,17 @@ from fastapi.middleware.cors import CORSMiddleware
 @asynccontextmanager
 async def lifespan(application: FastAPI):
     """Startup and shutdown lifecycle."""
+    import logging
     from app.config import settings
     await settings.initialize()
+    try:
+        from app.modules.llm_provider.service import register_all_on_startup
+        await register_all_on_startup()
+    except Exception as e:
+        # 启动注册失败不阻塞应用启动；后续接口会抛 No chat client registered 便于排查
+        logging.getLogger(__name__).error(
+            f"Failed to register LLM providers on startup: {e}"
+        )
     yield
     await settings.close()
 

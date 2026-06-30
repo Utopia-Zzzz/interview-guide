@@ -89,21 +89,60 @@ def _entity_to_list_item(e: LlmProviderEntity) -> LlmProviderListItem:
 
 
 def _register_to_registry(entity: LlmProviderEntity):
-    """Register a provider entity to the global LlmProviderRegistry."""
+    """Register a provider entity to the global LlmProviderRegistry.
+
+    用 entity.name 作为 registry key：API 层（test_provider / delete_provider）
+    全部以 name 作为 provider 标识，若用数字 id 注册会导致后续按 name 查找失败。
+    """
     api_key = decrypt_api_key(entity.api_key)
     LlmProviderRegistry.register_chat_client(
-        provider_id=str(entity.id),
+        provider_id=entity.name,
         base_url=entity.base_url,
         api_key=api_key,
         model_name=entity.model_name,
         temperature=entity.temperature,
     )
     LlmProviderRegistry.register_embedding_model(
-        provider_id=str(entity.id),
+        provider_id=entity.name,
         base_url=entity.base_url,
         api_key=api_key,
         model_name=entity.embedding_model_name,
         dimensions=entity.embedding_dimensions,
+    )
+
+
+async def register_all_on_startup() -> None:
+    """启动时从 DB 加载所有 active provider 注册到内存 registry。
+
+    LlmProviderRegistry 是纯内存结构，仅在通过 API 增删改 provider 时同步。
+    进程重启后 registry 为空，所有 LLM 调用会抛 `No chat client registered`。
+    这里按 is_default 优先顺序注册，确保默认 provider 成为 _default_chat_client。
+    """
+    from sqlalchemy import select
+
+    from app.infrastructure.database import AsyncSessionLocal
+
+    async with AsyncSessionLocal() as session:
+        result = await session.execute(
+            select(LlmProviderEntity)
+            .where(LlmProviderEntity.is_active == True)
+            .order_by(
+                LlmProviderEntity.is_default.desc(),
+                LlmProviderEntity.is_default_embedding.desc(),
+                LlmProviderEntity.id,
+            )
+        )
+        entities = list(result.scalars().all())
+
+    for entity in entities:
+        try:
+            _register_to_registry(entity)
+        except Exception as e:
+            logger.error(f"Failed to register provider {entity.name} on startup: {e}")
+
+    logger.info(
+        f"Startup registered {len(entities)} active provider(s): "
+        f"{LlmProviderRegistry.get_all_chat_providers()}"
     )
 
 
