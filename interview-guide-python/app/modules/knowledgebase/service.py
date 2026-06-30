@@ -8,9 +8,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.common.error_code import ErrorCode
 from app.common.exceptions import BusinessException
 from app.infrastructure.file_storage import stream_file
+from app.infrastructure.file_parser import calculate_file_hash
 from app.modules.knowledgebase.models import KnowledgeBaseEntity
 from app.modules.knowledgebase.repository import (
-    find_all, find_by_id, save, find_by_category, find_uncategorized,
+    find_all, find_by_id, save, find_by_hash, find_by_category, find_uncategorized,
     search_by_keyword,
 )
 from app.modules.knowledgebase.schemas import KnowledgeBaseItem, UploadKnowledgeBaseResponse, QueryResponse
@@ -53,8 +54,19 @@ class KnowledgeBaseService:
 
         content_type = file.content_type or "application/octet-stream"
 
+        file_hash = await calculate_file_hash(content)
+        existing = await find_by_hash(session, file_hash)
+        if existing:
+            item = _to_item(existing)
+            return UploadKnowledgeBaseResponse(
+                knowledgeBase=item,
+                storage={"fileKey": existing.storage_key, "fileUrl": existing.storage_url or ""},
+                duplicate=True,
+                message="检测到相同文件，已返回历史记录",
+            )
+
         entity = KnowledgeBaseEntity(
-            file_hash="pending",
+            file_hash=file_hash,
             name=file.filename.rsplit(".", 1)[0],
             original_filename=file.filename,
             file_size=len(content),

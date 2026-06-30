@@ -40,6 +40,7 @@ class UploadKnowledgeBaseResponse(BaseModel):
     knowledgeBase: KnowledgeBaseItem
     storage: dict = Field(default_factory=dict)
     duplicate: bool = False
+    message: Optional[str] = None
 
 
 class QueryResponse(BaseModel):

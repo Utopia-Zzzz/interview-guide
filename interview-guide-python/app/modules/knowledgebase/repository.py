@@ -20,6 +20,13 @@ async def find_by_id(session: AsyncSession, kb_id: int) -> KnowledgeBaseEntity |
     return result.scalar_one_or_none()
 
 
+async def find_by_hash(session: AsyncSession, file_hash: str) -> KnowledgeBaseEntity | None:
+    result = await session.execute(
+        select(KnowledgeBaseEntity).where(KnowledgeBaseEntity.file_hash == file_hash)
+    )
+    return result.scalar_one_or_none()
+
+
 async def save(session: AsyncSession, entity: KnowledgeBaseEntity) -> KnowledgeBaseEntity:
     session.add(entity)
     await session.flush()
