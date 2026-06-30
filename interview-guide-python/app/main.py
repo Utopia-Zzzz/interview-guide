@@ -55,6 +55,11 @@ def _register_routers():
         app.include_router(llm_provider_router)
     except ImportError:
         pass
+    try:
+        from app.modules.resume.router import router as resume_router
+        app.include_router(resume_router)
+    except ImportError:
+        pass
 
 
 # Initialize components that depend on the app object
