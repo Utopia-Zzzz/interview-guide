@@ -199,3 +199,13 @@ async def upload_file(file: UploadFile = File(...), session: AsyncSession = Depe
     from app.modules.knowledgebase.service import kb_service
     result = await kb_service.upload(session, file)
     return Result.success(data=result)
+
+
+@router.delete("/{id}")
+async def delete_knowledge_base(
+    id: int,
+    session: AsyncSession = Depends(get_db),
+) -> Result[None]:
+    from app.modules.knowledgebase.service import kb_service
+    await kb_service.delete(session, id)
+    return Result.success(message="知识库已删除")

@@ -59,3 +59,9 @@ async def search_by_keyword(session: AsyncSession, keyword: str) -> list[Knowled
         .order_by(KnowledgeBaseEntity.uploaded_at.desc())
     )
     return list(result.scalars().all())
+
+
+async def delete(session: AsyncSession, entity: KnowledgeBaseEntity) -> None:
+    """删除知识库记录."""
+    await session.delete(entity)
+    await session.flush()

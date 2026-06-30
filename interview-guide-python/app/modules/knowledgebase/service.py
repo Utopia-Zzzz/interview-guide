@@ -1,20 +1,23 @@
 """Knowledge Base business logic."""
 
+import json
 import logging
 
 from fastapi import UploadFile
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.common.error_code import ErrorCode
 from app.common.exceptions import BusinessException
-from app.infrastructure.file_storage import stream_file
+from app.infrastructure.file_storage import stream_file, delete_file
 from app.infrastructure.file_parser import calculate_file_hash
 from app.modules.knowledgebase.models import KnowledgeBaseEntity
 from app.modules.knowledgebase.repository import (
     find_all, find_by_id, save, find_by_hash, find_by_category, find_uncategorized,
-    search_by_keyword,
+    search_by_keyword, delete,
 )
 from app.modules.knowledgebase.schemas import KnowledgeBaseItem, UploadKnowledgeBaseResponse, QueryResponse
+from app.modules.rag_chat.models import RagChatSessionEntity
 
 logger = logging.getLogger(__name__)
 
@@ -142,6 +145,58 @@ class KnowledgeBaseService:
             entity.original_filename,
             entity.content_type,
         )
+
+    async def delete(self, session: AsyncSession, kb_id: int) -> None:
+        """删除知识库，包括关联数据、向量数据和文件."""
+        entity = await find_by_id(session, kb_id)
+        if not entity:
+            raise BusinessException(ErrorCode.KB_NOT_FOUND, f"知识库不存在: id={kb_id}")
+
+        storage_key = entity.storage_key
+
+        # 1. 从 RAG 会话中移除该知识库的关联
+        result = await session.execute(
+            select(RagChatSessionEntity).where(
+                RagChatSessionEntity.knowledge_base_ids.is_not(None)
+            )
+        )
+        sessions = list(result.scalars().all())
+        for s in sessions:
+            if s.knowledge_base_ids:
+                try:
+                    kb_ids = json.loads(s.knowledge_base_ids)
+                    if kb_id in kb_ids:
+                        kb_ids.remove(kb_id)
+                        s.knowledge_base_ids = json.dumps(kb_ids) if kb_ids else None
+                        logger.debug("从会话中移除知识库关联: sessionId=%d, kbId=%d", s.id, kb_id)
+                except (json.JSONDecodeError, TypeError):
+                    logger.warning("会话 knowledge_base_ids 解析失败: sessionId=%d", s.id)
+        await session.flush()
+
+        # 2. 删除向量数据（使用 savepoint 避免向量表操作失败影响主事务）
+        try:
+            async with session.begin_nested():
+                await session.execute(
+                    text("DELETE FROM langchain_pg_embedding WHERE cmetadata->>'kb_id' = :kb_id"),
+                    {"kb_id": str(kb_id)},
+                )
+            logger.info("已删除知识库向量数据: kbId=%d", kb_id)
+        except Exception as e:
+            logger.warning("删除向量数据失败（可忽略）: kbId=%d, error=%s", kb_id, e)
+
+        # 3. 删除文件
+        if storage_key:
+            try:
+                await delete_file(storage_key)
+            except Exception as e:
+                logger.warning(
+                    "知识库数据库记录已删除，但文件清理失败: kbId=%d, storageKey=%s, error=%s",
+                    kb_id, storage_key, e,
+                )
+
+        # 4. 删除数据库记录
+        await delete(session, entity)
+        logger.info("知识库已删除: id=%d", kb_id)
 
     async def query_knowledge_base(self, request: dict, session: AsyncSession | None = None) -> QueryResponse:
         from app.modules.knowledgebase.graphs.rag_query_graph import build_rag_query_graph
