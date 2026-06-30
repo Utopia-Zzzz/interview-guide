@@ -60,6 +60,26 @@ def _register_routers():
         app.include_router(resume_router)
     except ImportError:
         pass
+    try:
+        from app.modules.interview.router import router as interview_router
+        app.include_router(interview_router)
+    except ImportError:
+        pass
+    try:
+        from app.modules.schedule.router import router as schedule_router
+        app.include_router(schedule_router)
+    except ImportError:
+        pass
+    try:
+        from app.modules.knowledgebase.router import router as kb_router
+        app.include_router(kb_router)
+    except ImportError:
+        pass
+    try:
+        from app.modules.voice_interview.router import router as voice_router
+        app.include_router(voice_router)
+    except ImportError:
+        pass
 
 
 # Initialize components that depend on the app object
