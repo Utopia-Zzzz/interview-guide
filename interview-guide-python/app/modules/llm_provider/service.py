@@ -19,7 +19,6 @@ from app.modules.llm_provider.repository import (
     clear_default_embedding,
     delete_by_id,
     find_all,
-    find_by_id,
     find_by_name,
     find_default_chat,
     find_default_embedding,
@@ -115,8 +114,8 @@ class LlmProviderService:
         entities = await find_all(session)
         return [_entity_to_list_item(e) for e in entities]
 
-    async def get_provider(self, session: AsyncSession, provider_id: int) -> LlmProviderResponse:
-        entity = await find_by_id(session, provider_id)
+    async def get_provider(self, session: AsyncSession, provider_id: str) -> LlmProviderResponse:
+        entity = await find_by_name(session, provider_id)
         if entity is None:
             raise BusinessException(ErrorCode.NOT_FOUND, f"Provider {provider_id} not found")
         return _entity_to_response(entity)
@@ -148,9 +147,9 @@ class LlmProviderService:
         return _entity_to_response(saved)
 
     async def update_provider(
-        self, session: AsyncSession, provider_id: int, request: LlmProviderUpdateRequest
+        self, session: AsyncSession, provider_id: str, request: LlmProviderUpdateRequest
     ) -> LlmProviderResponse:
-        entity = await find_by_id(session, provider_id)
+        entity = await find_by_name(session, provider_id)
         if entity is None:
             raise BusinessException(ErrorCode.NOT_FOUND, f"Provider {provider_id} not found")
 
@@ -173,23 +172,24 @@ class LlmProviderService:
         _register_to_registry(entity)
         return _entity_to_response(entity)
 
-    async def delete_provider(self, session: AsyncSession, provider_id: int):
-        deleted = await delete_by_id(session, provider_id)
-        if not deleted:
+    async def delete_provider(self, session: AsyncSession, provider_id: str):
+        entity = await find_by_name(session, provider_id)
+        if entity is None:
             raise BusinessException(ErrorCode.NOT_FOUND, f"Provider {provider_id} not found")
+        await delete_by_id(session, entity.id)
         LlmProviderRegistry.remove_chat_client(str(provider_id))
         LlmProviderRegistry.remove_embedding_model(str(provider_id))
 
-    async def test_provider(self, session: AsyncSession, provider_id: int) -> TestProviderResponse:
-        entity = await find_by_id(session, provider_id)
+    async def test_provider(self, session: AsyncSession, provider_id: str) -> TestProviderResponse:
+        entity = await find_by_name(session, provider_id)
         if entity is None:
             raise BusinessException(ErrorCode.NOT_FOUND, f"Provider {provider_id} not found")
 
         # Temporarily register if not already registered
-        if str(provider_id) not in LlmProviderRegistry.get_all_chat_providers():
+        if provider_id not in LlmProviderRegistry.get_all_chat_providers():
             _register_to_registry(entity)
 
-        success = LlmProviderRegistry.test_connectivity(str(provider_id))
+        success = LlmProviderRegistry.test_connectivity(provider_id)
         return TestProviderResponse(
             success=success,
             message="连接成功" if success else "连接失败，请检查配置",

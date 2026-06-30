@@ -127,7 +127,7 @@ async def create_provider(
 @router.get("/{provider_id}")
 @rate_limit(max_requests=30, window_seconds=1, dimension="global")
 async def get_provider(
-    provider_id: int, session: AsyncSession = Depends(get_db)
+    provider_id: str, session: AsyncSession = Depends(get_db)
 ) -> Result[LlmProviderResponse]:
     provider = await llm_provider_service.get_provider(session, provider_id)
     return Result.success(data=provider)
@@ -136,7 +136,7 @@ async def get_provider(
 @router.put("/{provider_id}")
 @rate_limit(max_requests=5, window_seconds=1, dimension="global")
 async def update_provider(
-    provider_id: int,
+    provider_id: str,
     request: LlmProviderUpdateRequest,
     session: AsyncSession = Depends(get_db),
 ) -> Result[LlmProviderResponse]:
@@ -147,7 +147,7 @@ async def update_provider(
 @router.delete("/{provider_id}")
 @rate_limit(max_requests=5, window_seconds=1, dimension="global")
 async def delete_provider(
-    provider_id: int, session: AsyncSession = Depends(get_db)
+    provider_id: str, session: AsyncSession = Depends(get_db)
 ) -> Result[None]:
     await llm_provider_service.delete_provider(session, provider_id)
     return Result.success(message="删除成功")
@@ -156,7 +156,7 @@ async def delete_provider(
 @router.post("/{provider_id}/test")
 @rate_limit(max_requests=10, window_seconds=1, dimension="global")
 async def test_provider(
-    provider_id: int, session: AsyncSession = Depends(get_db)
+    provider_id: str, session: AsyncSession = Depends(get_db)
 ) -> Result[TestProviderResponse]:
     result = await llm_provider_service.test_provider(session, provider_id)
     return Result.success(data=result)
