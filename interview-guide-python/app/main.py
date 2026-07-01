@@ -1,16 +1,29 @@
 """FastAPI application entry point for the AI Interview Platform."""
 
+import logging
+import sys
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.config import settings
+
+logging.basicConfig(
+    level=getattr(logging, settings.log_level.upper(), logging.INFO),
+    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+    datefmt="%Y-%m-%d %H:%M:%S",
+    stream=sys.stdout,
+)
+# Suppress noisy library loggers
+logging.getLogger("httpx").setLevel(logging.WARNING)
+logging.getLogger("httpcore").setLevel(logging.WARNING)
+logging.getLogger("aiosqlite").setLevel(logging.WARNING)
+
 
 @asynccontextmanager
 async def lifespan(application: FastAPI):
     """Startup and shutdown lifecycle."""
-    import logging
-    from app.config import settings
     await settings.initialize()
     try:
         # 以 debugpy 为例
@@ -66,7 +79,6 @@ def _register_exception_handlers():
 
 def _register_routers():
     """Import and register all module routers."""
-    import logging
     logger = logging.getLogger(__name__)
 
     _ROUTERS = [

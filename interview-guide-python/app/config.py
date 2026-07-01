@@ -16,6 +16,9 @@ from pydantic_settings import BaseSettings
 class Settings(BaseSettings):
     """Central configuration, loaded from environment / .env file."""
 
+    # ── Logging ─────────────────────────────────────────────
+    log_level: str = "INFO"
+
     # ── Server ──────────────────────────────────────────────
     server_port: int = 8080
     server_host: str = "0.0.0.0"

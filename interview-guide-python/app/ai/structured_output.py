@@ -19,7 +19,7 @@ T = TypeVar("T", bound=BaseModel)
 class StructuredOutputInvoker:
     """封装 LLM 结构化输出调用，含重试和 prompt 修复逻辑."""
 
-    MAX_RETRIES = 3
+    MAX_RETRIES = 2
 
     @staticmethod
     async def invoke(
@@ -46,11 +46,18 @@ class StructuredOutputInvoker:
                 messages[0] = SystemMessage(
                     content=(
                         f"{system_prompt}\n\n"
-                        f"IMPORTANT: Your previous response had a formatting error. "
-                        f"Please ensure your response is valid JSON matching the expected structure."
+                        f"上次输出解析失败：{e}\n"
+                        f"请确保返回合法 JSON，且所有字段值在允许范围内。"
                     )
                 )
             except Exception as e:
                 logger.error(f"LLM call failed at attempt {attempt + 1}: {e}")
                 if attempt == StructuredOutputInvoker.MAX_RETRIES - 1:
                     raise
+                messages[0] = SystemMessage(
+                    content=(
+                        f"{system_prompt}\n\n"
+                        f"上次调用失败：{e}\n"
+                        f"请确保返回合法 JSON，且所有字段值在允许范围内。"
+                    )
+                )

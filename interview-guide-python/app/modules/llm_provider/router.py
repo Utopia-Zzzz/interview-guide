@@ -11,15 +11,15 @@ from app.common.result import Result
 from app.common.rate_limit import rate_limit
 from app.infrastructure.database import get_db
 from app.modules.llm_provider.schemas import (
+    DefaultProviderResponse,
     LlmProviderCreateRequest,
     LlmProviderListItem,
     LlmProviderResponse,
     LlmProviderUpdateRequest,
+    SetDefaultProviderRequest,
     TestProviderResponse,
     VoiceAsrConfig,
     VoiceTtsConfig,
-    DefaultProviderResponse,
-    SetDefaultProviderRequest,
 )
 from app.modules.llm_provider.service import llm_provider_service
 
@@ -54,22 +54,22 @@ async def get_default_chat_provider(
 @rate_limit(max_requests=5, window_seconds=1, dimension="global")
 async def set_default_chat_provider(
     request: SetDefaultProviderRequest, session: AsyncSession = Depends(get_db)
-) -> Result[DefaultProviderResponse]:
-    result = await llm_provider_service.set_default_chat_provider(
+) -> Result[None]:
+    await llm_provider_service.set_default_chat_provider(
         session, request.default_provider
     )
-    return Result.success(data=result)
+    return Result.success()
 
 
 @router.put("/default-embedding-provider")
 @rate_limit(max_requests=5, window_seconds=1, dimension="global")
 async def set_default_embedding_provider(
     request: SetDefaultProviderRequest, session: AsyncSession = Depends(get_db)
-) -> Result[DefaultProviderResponse]:
-    result = await llm_provider_service.set_default_embedding_provider(
+) -> Result[None]:
+    await llm_provider_service.set_default_embedding_provider(
         session, request.default_embedding_provider
     )
-    return Result.success(data=result)
+    return Result.success()
 
 
 @router.get("/voice/asr")

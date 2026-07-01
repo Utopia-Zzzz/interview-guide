@@ -152,7 +152,7 @@ class SetDefaultProviderRequest(BaseModel):
     """设置默认 Provider 请求体，使用 provider 标识名（非数字 ID）。"""
     default_provider: str = Field(..., validation_alias="defaultProvider")
     default_embedding_provider: str = Field(
-        ..., validation_alias="defaultEmbeddingProvider"
+        default="", validation_alias="defaultEmbeddingProvider"
     )
 
     model_config = {"populate_by_name": True, "extra": "ignore"}

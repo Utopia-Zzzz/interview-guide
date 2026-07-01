@@ -1,6 +1,9 @@
 """LLM Provider Registry — manages ChatOpenAI and OpenAIEmbeddings instances.
 
-Mirrors Java LlmProviderRegistry behavior.
+Mirrors Java LlmProviderRegistry behavior:
+- Chat clients and embedding models are registered independently.
+- Defaults for chat and embedding are tracked separately.
+- Embedding model registration validates that the model name is not a chat model.
 """
 
 import logging
@@ -10,6 +13,20 @@ from urllib.parse import urlparse
 from langchain_openai import ChatOpenAI, OpenAIEmbeddings
 
 logger = logging.getLogger(__name__)
+
+# 各厂商推荐的 Embedding 模型（镜像 Java RECOMMENDED_EMBEDDING_MODELS）
+RECOMMENDED_EMBEDDING_MODELS: dict[str, str] = {
+    "dashscope": "text-embedding-v3",
+    "glm": "embedding-3",
+    "zhipu": "embedding-3",
+    "baidu": "Embedding-V1",
+    "minimax": "embo-01",
+}
+
+# 看起来像聊天模型的前缀（用于校验 embedding 模型名）
+_CHAT_MODEL_PREFIXES = (
+    "glm-", "deepseek", "kimi", "moonshot", "qwen", "ernie",
+)
 
 
 class _SimpleEmbeddings(OpenAIEmbeddings):
@@ -97,10 +114,10 @@ class LlmProviderRegistry:
             openai_api_key=api_key,
             openai_api_base=_normalize_base_url(base_url),
             temperature=temperature,
+            request_timeout=120,
+            max_retries=0,
         )
         cls._chat_clients[provider_id] = client
-        if cls._default_chat_client is None:
-            cls._default_chat_client = client
         logger.info(f"Registered chat client: {provider_id} ({model_name})")
 
     @classmethod
@@ -120,6 +137,19 @@ class LlmProviderRegistry:
         model_name: str = "text-embedding-v4",
         dimensions: int = 1024,
     ):
+        if not model_name or not model_name.strip():
+            logger.warning(
+                f"Provider '{provider_id}' 未配置 Embedding 模型，跳过注册"
+            )
+            return
+        if _looks_like_chat_model(model_name):
+            recommendation = RECOMMENDED_EMBEDDING_MODELS.get(provider_id.lower())
+            suffix = f"，推荐填写 {recommendation}" if recommendation else "，请填写该厂商真实的 Embedding 模型名"
+            logger.warning(
+                f"Provider '{provider_id}' 的 Embedding Model 配成了聊天模型 "
+                f"'{model_name}'{suffix}，跳过注册"
+            )
+            return
         model = _SimpleEmbeddings(
             model=model_name,
             openai_api_key=api_key,
@@ -127,8 +157,6 @@ class LlmProviderRegistry:
             dimensions=dimensions,
         )
         cls._embedding_models[provider_id] = model
-        if cls._default_embedding_model is None:
-            cls._default_embedding_model = model
         logger.info(f"Registered embedding model: {provider_id} ({model_name})")
 
     @classmethod
@@ -138,6 +166,20 @@ class LlmProviderRegistry:
         if cls._default_embedding_model:
             return cls._default_embedding_model
         raise ValueError("No embedding model registered")
+
+    @classmethod
+    def set_default_chat_client(cls, provider_id: str):
+        if provider_id not in cls._chat_clients:
+            raise ValueError(f"Chat client '{provider_id}' not registered")
+        cls._default_chat_client = cls._chat_clients[provider_id]
+        logger.info(f"Default chat client set to: {provider_id}")
+
+    @classmethod
+    def set_default_embedding_model(cls, provider_id: str):
+        if provider_id not in cls._embedding_models:
+            raise ValueError(f"Embedding model '{provider_id}' not registered")
+        cls._default_embedding_model = cls._embedding_models[provider_id]
+        logger.info(f"Default embedding model set to: {provider_id}")
 
     @classmethod
     def test_connectivity(cls, provider_id: str) -> bool:
@@ -155,13 +197,13 @@ class LlmProviderRegistry:
     @classmethod
     def remove_chat_client(cls, provider_id: str):
         cls._chat_clients.pop(provider_id, None)
-        if cls._default_chat_client and provider_id in cls._chat_clients:
+        if cls._default_chat_client is not None and provider_id not in cls._chat_clients:
             cls._default_chat_client = next(iter(cls._chat_clients.values()), None)
 
     @classmethod
     def remove_embedding_model(cls, provider_id: str):
         cls._embedding_models.pop(provider_id, None)
-        if cls._default_embedding_model and provider_id in cls._embedding_models:
+        if cls._default_embedding_model is not None and provider_id not in cls._embedding_models:
             cls._default_embedding_model = next(iter(cls._embedding_models.values()), None)
 
     @classmethod
@@ -171,3 +213,9 @@ class LlmProviderRegistry:
     @classmethod
     def get_all_embedding_providers(cls) -> list[str]:
         return list(cls._embedding_models.keys())
+
+
+def _looks_like_chat_model(model: str) -> bool:
+    """判断模型名是否像聊天模型而非 Embedding 模型（镜像 Java looksLikeChatModel）。"""
+    lower = model.lower()
+    return any(lower.startswith(prefix) for prefix in _CHAT_MODEL_PREFIXES)

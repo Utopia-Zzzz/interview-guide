@@ -1,20 +1,18 @@
 """Resume analysis LangGraph workflow.
 
 Replaces the Java Redis Stream-based async analysis pattern with a
-LangGraph StateGraph that provides built-in checkpointing, retry, and
-state persistence.
+LangGraph StateGraph that provides built-in checkpointing and state persistence.
 
 State flow:
   [validate_resume] → [grade_resume] → [store_results] → END
-                           ↓ (retry < 3)
-                      [grade_resume]  (repair prompt on retry)
+  Retry is handled internally by StructuredOutputInvoker.
 """
 
 import logging
 from typing import Optional, TypedDict
 
 from langgraph.graph import StateGraph, END
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from app.ai.structured_output import StructuredOutputInvoker
 from app.ai.prompt_loader import render_prompt
@@ -30,6 +28,31 @@ class ScoreDetail(BaseModel):
     skillMatchScore: int = Field(ge=0, le=25, description="技能匹配度评分 (0-25)")
     expressionScore: int = Field(ge=0, le=15, description="表达专业性评分 (0-15)")
     projectScore: int = Field(ge=0, le=15, description="项目经验评分 (0-15)")
+
+    @field_validator("contentScore", mode="before")
+    @classmethod
+    def clamp_content(cls, v: int) -> int:
+        return max(0, min(25, v)) if isinstance(v, int) else v
+
+    @field_validator("structureScore", mode="before")
+    @classmethod
+    def clamp_structure(cls, v: int) -> int:
+        return max(0, min(20, v)) if isinstance(v, int) else v
+
+    @field_validator("skillMatchScore", mode="before")
+    @classmethod
+    def clamp_skill(cls, v: int) -> int:
+        return max(0, min(25, v)) if isinstance(v, int) else v
+
+    @field_validator("expressionScore", mode="before")
+    @classmethod
+    def clamp_expression(cls, v: int) -> int:
+        return max(0, min(15, v)) if isinstance(v, int) else v
+
+    @field_validator("projectScore", mode="before")
+    @classmethod
+    def clamp_project(cls, v: int) -> int:
+        return max(0, min(15, v)) if isinstance(v, int) else v
 
 
 class Suggestion(BaseModel):
@@ -81,20 +104,9 @@ async def validate_resume(state: ResumeAnalysisState) -> ResumeAnalysisState:
 async def grade_resume(state: ResumeAnalysisState) -> ResumeAnalysisState:
     """Call LLM to grade the resume with structured output."""
     text = state["resume_text"]
-    retry_count = state.get("retry_count", 0)
-    error_message = state.get("error_message")
 
     system_prompt = render_prompt("resume/analysis_system")
     user_prompt = render_prompt("resume/analysis_user", resume_text=text)
-
-    # On retry, add repair instructions
-    if retry_count > 0:
-        system_prompt = (
-            f"{system_prompt}\n\n"
-            f"IMPORTANT: Previous attempt failed with: {error_message}. "
-            f"Please ensure your response is valid JSON matching the expected structure. "
-            f"Retry attempt {retry_count + 1}/{StructuredOutputInvoker.MAX_RETRIES}."
-        )
 
     try:
         result = await StructuredOutputInvoker.invoke(
@@ -104,18 +116,10 @@ async def grade_resume(state: ResumeAnalysisState) -> ResumeAnalysisState:
         )
         return {"analysis_result": result, "status": "COMPLETED"}
     except Exception as e:
-        new_retry = retry_count + 1
-        if new_retry < StructuredOutputInvoker.MAX_RETRIES:
-            logger.warning(f"Resume analysis retry {new_retry}: {e}")
-            return {
-                "retry_count": new_retry,
-                "error_message": str(e),
-                "status": "ANALYZING",
-            }
-        logger.error(f"Resume analysis failed after {new_retry} retries: {e}")
+        logger.error(f"Resume analysis failed: {e}")
         return {
             "status": "FAILED",
-            "error_message": f"分析失败（已重试{new_retry}次）: {e}",
+            "error_message": f"分析失败: {e}",
         }
 
 
@@ -141,10 +145,7 @@ def after_validate(state: ResumeAnalysisState) -> str:
 def after_grade(state: ResumeAnalysisState) -> str:
     if state["status"] == "COMPLETED":
         return "store_results"
-    if state["status"] == "FAILED":
-        return END
-    # retry_count < MAX_RETRIES, retry grading
-    return "grade_resume"
+    return END
 
 
 # ── Graph construction ─────────────────────────────────────────────

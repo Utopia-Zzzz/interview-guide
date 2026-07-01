@@ -93,6 +93,9 @@ def _register_to_registry(entity: LlmProviderEntity):
 
     用 entity.name 作为 registry key：API 层（test_provider / delete_provider）
     全部以 name 作为 provider 标识，若用数字 id 注册会导致后续按 name 查找失败。
+
+    聊天客户端始终注册；嵌入模型仅在 supports_embedding 时注册。
+    默认聊天和默认嵌入通过 entity 的 is_default / is_default_embedding 标记独立设置。
     """
     api_key = decrypt_api_key(entity.api_key)
     LlmProviderRegistry.register_chat_client(
@@ -102,13 +105,25 @@ def _register_to_registry(entity: LlmProviderEntity):
         model_name=entity.model_name,
         temperature=entity.temperature,
     )
-    LlmProviderRegistry.register_embedding_model(
-        provider_id=entity.name,
-        base_url=entity.base_url,
-        api_key=api_key,
-        model_name=entity.embedding_model_name,
-        dimensions=entity.embedding_dimensions,
-    )
+    if _supports_embedding(entity):
+        LlmProviderRegistry.register_embedding_model(
+            provider_id=entity.name,
+            base_url=entity.base_url,
+            api_key=api_key,
+            model_name=entity.embedding_model_name,
+            dimensions=entity.embedding_dimensions,
+        )
+
+    if entity.is_default:
+        try:
+            LlmProviderRegistry.set_default_chat_client(entity.name)
+        except ValueError as e:
+            logger.warning(f"Cannot set default chat to {entity.name}: {e}")
+    if entity.is_default_embedding:
+        try:
+            LlmProviderRegistry.set_default_embedding_model(entity.name)
+        except ValueError as e:
+            logger.warning(f"Cannot set default embedding to {entity.name}: {e}")
 
 
 async def register_all_on_startup() -> None:
@@ -116,7 +131,9 @@ async def register_all_on_startup() -> None:
 
     LlmProviderRegistry 是纯内存结构，仅在通过 API 增删改 provider 时同步。
     进程重启后 registry 为空，所有 LLM 调用会抛 `No chat client registered`。
-    这里按 is_default 优先顺序注册，确保默认 provider 成为 _default_chat_client。
+    按 is_default / is_default_embedding 优先顺序注册，默认 provider 通过
+    set_default_chat_client / set_default_embedding_model 独立设置。
+    若未配置任何默认值，则回退到第一个注册的 provider。
     """
     from sqlalchemy import select
 
@@ -140,9 +157,18 @@ async def register_all_on_startup() -> None:
         except Exception as e:
             logger.error(f"Failed to register provider {entity.name} on startup: {e}")
 
+    # 兜底：若无 provider 标记为默认，用第一个注册的
+    chat_providers = LlmProviderRegistry.get_all_chat_providers()
+    if chat_providers and LlmProviderRegistry._default_chat_client is None:
+        LlmProviderRegistry.set_default_chat_client(chat_providers[0])
+
+    embedding_providers = LlmProviderRegistry.get_all_embedding_providers()
+    if embedding_providers and LlmProviderRegistry._default_embedding_model is None:
+        LlmProviderRegistry.set_default_embedding_model(embedding_providers[0])
+
     logger.info(
         f"Startup registered {len(entities)} active provider(s): "
-        f"{LlmProviderRegistry.get_all_chat_providers()}"
+        f"chat={chat_providers}, embedding={embedding_providers}"
     )
 
 
@@ -259,6 +285,7 @@ class LlmProviderService:
         await clear_default_chat(session)
         entity.is_default = True
         await session.flush()
+        _register_to_registry(entity)
         embedding_entity = await find_default_embedding(session)
         return DefaultProviderResponse(
             defaultProvider=entity.name,
@@ -271,9 +298,15 @@ class LlmProviderService:
         entity = await find_by_name(session, provider_name)
         if entity is None:
             raise BusinessException(ErrorCode.NOT_FOUND, f"Provider '{provider_name}' not found")
+        if not _supports_embedding(entity):
+            raise BusinessException(
+                ErrorCode.PARAM_ERROR,
+                f"Provider '{provider_name}' 不支持 Embedding，不能设为默认向量服务",
+            )
         await clear_default_embedding(session)
         entity.is_default_embedding = True
         await session.flush()
+        _register_to_registry(entity)
         chat_entity = await find_default_chat(session)
         return DefaultProviderResponse(
             defaultProvider=chat_entity.name if chat_entity else "",
