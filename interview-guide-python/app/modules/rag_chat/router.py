@@ -1,6 +1,5 @@
 """RAG Chat REST API router — matches frontend ragChat.ts API."""
 
-import json
 import asyncio
 import logging
 
@@ -94,18 +93,39 @@ async def stream_question(
 ):
     """SSE streaming endpoint for RAG chat questions.
 
-    Currently a stub that echoes the question back as a stream.
+    Matches Java RagChatController.sendMessageStream behavior:
+    1. Save user message + create empty assistant placeholder
+    2. Run RAG query to get full answer
+    3. Stream answer as plain-text SSE chunks (newlines escaped as \\n)
+    4. On complete, save full answer to assistant message
     """
-    await rag_chat_service.create_user_message(session, session_id, request.question)
+    # 1. Prepare stream message (mirrors Java prepareStreamMessage)
+    message_id = await rag_chat_service.prepare_stream_message(
+        session, session_id, request.question
+    )
+
+    # 2. Get the answer from RAG graph
+    answer = await rag_chat_service.get_stream_answer(
+        session, session_id, request.question
+    )
 
     async def event_generator():
-        # Stub: echo the question with a simulated streaming effect
-        answer = f"收到您的问题：{request.question}\n\n（RAG 对话功能开发中，敬请期待完整版）"
-        chunk_size = 10
-        for i in range(0, len(answer), chunk_size):
-            chunk = answer[i:i + chunk_size]
-            yield f"data: {json.dumps({'type': 'delta', 'content': chunk})}\n\n"
-            await asyncio.sleep(0.03)
-        yield f"data: {json.dumps({'type': 'done'})}\n\n"
+        full_content = ""
+        try:
+            chunk_size = 50
+            for i in range(0, len(answer), chunk_size):
+                chunk = answer[i:i + chunk_size]
+                full_content += chunk
+                # Match Java ServerSentEvent format: data:<text_with_escaped_newlines>
+                escaped = chunk.replace("\\", "\\\\").replace("\n", "\\n").replace("\r", "\\r")
+                yield f"data: {escaped}\n\n"
+                await asyncio.sleep(0.03)
+
+            # 3. Complete: save full answer to assistant message
+            await rag_chat_service.complete_stream_message(session, message_id, full_content)
+        except Exception as e:
+            logger.error("Stream error: sessionId=%d, error=%s", session_id, e)
+            error_content = full_content or f"【错误】回答生成失败：{e}"
+            await rag_chat_service.complete_stream_message(session, message_id, error_content)
 
     return StreamingResponse(event_generator(), media_type="text/event-stream")

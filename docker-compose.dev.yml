@@ -78,6 +78,7 @@ services:
     working_dir: /app
     ports:
       - "8080:8080"
+      - "5678:5678"
     volumes:
       - ./interview-guide-python:/app   # 开发时覆盖代码，实现热更新（如果要保持热更新，需要额外处理）
     environment:
@@ -101,6 +102,7 @@ services:
       PYTHONUNBUFFERED: 1
       TIKA_STARTUP_SLEEP: 5
       TIKA_STARTUP_MAX_RETRY: 3
+      LOG_LEVEL: info
     depends_on:
       postgres:
         condition: service_healthy
@@ -109,7 +111,7 @@ services:
       rustfs:
         condition: service_healthy
     # 如果需要开发热重载，可以覆盖 CMD：
-    command: uvicorn app.main:app --host 0.0.0.0 --port 8080 --reload
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8080 --reload --workers 1
 
 # 首次启动后，浏览器访问 http://localhost:9001
 # 使用 ${RUSTFS_ACCESS_KEY} / ${RUSTFS_SECRET_KEY} 登录，手动创建名为 interview-guide 的 bucket

@@ -9,13 +9,20 @@ from pydantic import BaseModel, Field
 # ── Response schemas (camelCase field names directly) ──────────────
 
 
+class KnowledgeBaseItem(BaseModel):
+    """知识库摘要，用于 RagChatSessionDetail.knowledgeBases。与前端 KnowledgeBaseItem（ragChat.ts 版本）对齐。"""
+    id: int
+    name: str
+
+    model_config = {"from_attributes": True}
+
+
 class RagChatMessageItem(BaseModel):
     """RAG 对话消息项，与前端 RagChatMessage 对齐。"""
     id: int
-    messageType: str
+    type: str
     content: str
-    messageOrder: int = 0
-    completed: bool = True
+    createdAt: Optional[datetime] = None
 
     model_config = {"from_attributes": True}
 
@@ -51,7 +58,7 @@ class RagChatSessionDetail(BaseModel):
     title: str
     messageCount: int = 0
     isPinned: bool = False
-    knowledgeBaseIds: list[int] = Field(default_factory=list)
+    knowledgeBases: list[KnowledgeBaseItem] = Field(default_factory=list)
     messages: list[RagChatMessageItem] = Field(default_factory=list)
     createdAt: Optional[datetime] = None
     updatedAt: Optional[datetime] = None

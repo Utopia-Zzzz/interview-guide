@@ -16,7 +16,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 # 配置 pip 国内镜像源
-RUN pip config set global.index-url https://pypi.tuna.tsinghua.edu.cn/simple
+RUN pip config set global.index-url http://mirrors.aliyun.com/pypi/simple \
+    && pip config set global.trusted-host mirrors.aliyun.com
 
 # 创建虚拟环境，确保依赖隔离
 RUN python -m venv /opt/venv

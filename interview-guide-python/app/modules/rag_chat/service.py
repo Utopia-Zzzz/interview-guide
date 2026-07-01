@@ -18,16 +18,19 @@ from app.modules.rag_chat.repository import (
     delete_session as repo_delete_session,
     find_messages_by_session,
     create_message as repo_create_message,
+    find_message_by_id,
 )
 from app.modules.rag_chat.schemas import (
     RagChatSession,
     RagChatSessionListItem,
     RagChatSessionDetail,
     RagChatMessageItem,
+    KnowledgeBaseItem,
     CreateSessionRequest,
     UpdateTitleRequest,
     UpdateKnowledgeBasesRequest,
 )
+from app.modules.knowledgebase.repository import find_by_ids as find_kb_by_ids
 
 logger = logging.getLogger(__name__)
 
@@ -68,10 +71,9 @@ def _entity_to_list_item(entity: RagChatSessionEntity) -> RagChatSessionListItem
 def _entity_to_message_item(entity: RagChatMessageEntity) -> RagChatMessageItem:
     return RagChatMessageItem(
         id=entity.id,
-        messageType=entity.message_type,
+        type=entity.message_type.lower(),
         content=entity.content,
-        messageOrder=entity.message_order,
-        completed=entity.completed,
+        createdAt=entity.created_at,
     )
 
 
@@ -88,12 +90,14 @@ class RagChatService:
             raise BusinessException(ErrorCode.NOT_FOUND, f"会话 {session_id} 不存在")
 
         messages = await find_messages_by_session(db, session_id)
+        kb_ids = _parse_kb_ids(entity)
+        kb_entities = await find_kb_by_ids(db, kb_ids) if kb_ids else []
         return RagChatSessionDetail(
             id=entity.id,
             title=entity.title,
             messageCount=entity.message_count,
             isPinned=entity.is_pinned,
-            knowledgeBaseIds=_parse_kb_ids(entity),
+            knowledgeBases=[KnowledgeBaseItem(id=k.id, name=k.name) for k in kb_entities],
             messages=[_entity_to_message_item(m) for m in messages],
             createdAt=entity.created_at,
             updatedAt=entity.updated_at,
@@ -162,6 +166,83 @@ class RagChatService:
         await db.flush()
 
         return saved
+
+    async def prepare_stream_message(
+        self, db: AsyncSession, session_id: int, question: str
+    ) -> int:
+        """Prepare for streaming: save user message + create empty assistant placeholder.
+
+        Mirrors Java RagChatSessionService.prepareStreamMessage.
+        Returns the assistant message ID.
+        """
+        session_entity = await find_session_by_id(db, session_id)
+        if session_entity is None:
+            raise BusinessException(ErrorCode.NOT_FOUND, f"会话 {session_id} 不存在")
+
+        existing = await find_messages_by_session(db, session_id)
+        next_order = max((m.message_order for m in existing), default=-1) + 1
+
+        # Save user message
+        user_msg = RagChatMessageEntity(
+            session_id=session_id,
+            message_type="USER",
+            content=question,
+            message_order=next_order,
+            completed=True,
+        )
+        await repo_create_message(db, user_msg)
+
+        # Create empty assistant message placeholder
+        assistant_msg = RagChatMessageEntity(
+            session_id=session_id,
+            message_type="ASSISTANT",
+            content="",
+            message_order=next_order + 1,
+            completed=False,
+        )
+        saved = await repo_create_message(db, assistant_msg)
+
+        # Update session message count
+        session_entity.message_count = next_order + 2
+        await db.flush()
+
+        logger.info("Prepared stream message: sessionId=%d, messageId=%d", session_id, saved.id)
+        return saved.id
+
+    async def complete_stream_message(
+        self, db: AsyncSession, message_id: int, content: str
+    ):
+        """Mark the assistant message as completed with full content.
+
+        Mirrors Java RagChatSessionService.completeStreamMessage.
+        """
+        message = await find_message_by_id(db, message_id)
+        if message is None:
+            logger.warning("complete_stream_message: message %d not found", message_id)
+            return
+
+        message.content = content
+        message.completed = True
+        await db.flush()
+
+        logger.info("Completed stream message: messageId=%d, contentLength=%d", message_id, len(content))
+
+    async def get_stream_answer(self, db: AsyncSession, session_id: int, question: str) -> str:
+        """Run RAG query graph and return the full answer text.
+
+        Mirrors Java RagChatSessionService.getStreamAnswer.
+        """
+        from app.modules.knowledgebase.graphs.rag_query_graph import build_rag_query_graph
+
+        entity = await find_session_by_id(db, session_id)
+        kb_ids = _parse_kb_ids(entity) if entity else []
+
+        graph = build_rag_query_graph()
+        result = await graph.ainvoke({
+            "original_question": question,
+            "knowledge_base_ids": kb_ids,
+        })
+        return result.get("answer", "") or "抱歉，未能生成回答。"
 
 
 # Singleton service instance

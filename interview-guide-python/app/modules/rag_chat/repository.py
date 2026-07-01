@@ -97,3 +97,12 @@ async def create_message(
     await db.flush()
     await db.refresh(entity)
     return entity
+
+
+async def find_message_by_id(
+    db: AsyncSession, message_id: int
+) -> RagChatMessageEntity | None:
+    result = await db.execute(
+        select(RagChatMessageEntity).where(RagChatMessageEntity.id == message_id)
+    )
+    return result.scalar_one_or_none()

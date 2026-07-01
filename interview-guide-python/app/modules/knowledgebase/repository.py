@@ -20,6 +20,15 @@ async def find_by_id(session: AsyncSession, kb_id: int) -> KnowledgeBaseEntity |
     return result.scalar_one_or_none()
 
 
+async def find_by_ids(session: AsyncSession, kb_ids: list[int]) -> list[KnowledgeBaseEntity]:
+    if not kb_ids:
+        return []
+    result = await session.execute(
+        select(KnowledgeBaseEntity).where(KnowledgeBaseEntity.id.in_(kb_ids))
+    )
+    return list(result.scalars().all())
+
+
 async def find_by_hash(session: AsyncSession, file_hash: str) -> KnowledgeBaseEntity | None:
     result = await session.execute(
         select(KnowledgeBaseEntity).where(KnowledgeBaseEntity.file_hash == file_hash)

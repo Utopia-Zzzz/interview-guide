@@ -115,7 +115,7 @@ async def generate_skill_questions(state: QuestionGenerationState) -> QuestionGe
         system_prompt = render_prompt("interview/question_skill_system")
         user_prompt = render_prompt(
             "interview/question_skill_user",
-            question_count=state.get("direction_question_count", state["question_count"]),
+            question_count=state.get("direction_question_count") or state.get("question_count", 10),
             follow_up_count=state.get("follow_up_count", 2),
             difficulty_description=state.get("difficulty", "中等"),
             skill_name=state.get("skill_name", ""),
@@ -229,9 +229,9 @@ async def generate_fallback_questions(state: QuestionGenerationState) -> Questio
 def after_allocate(state: QuestionGenerationState) -> list[Send]:
     """Fan-out: generate resume and skill questions in parallel."""
     has_resume = bool(state.get("resume_text") and state["resume_text"].strip())
-    sends = [Send("generate_skill_questions", {})]
+    sends = [Send("generate_skill_questions", state)]
     if has_resume and state.get("resume_question_count", 0) > 0:
-        sends.append(Send("generate_resume_questions", {}))
+        sends.append(Send("generate_resume_questions", state))
     return sends
 
 
