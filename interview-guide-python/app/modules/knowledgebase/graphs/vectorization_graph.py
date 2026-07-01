@@ -82,7 +82,7 @@ def vectorize_chunks(state: VectorizationState) -> VectorizationState:
                 conn.execute(
                     text(
                         "UPDATE langchain_pg_embedding "
-                        "SET cmetadata = jsonb_set(cmetadata, '{kb_id}', :kb_id::jsonb) "
+                        "SET cmetadata = jsonb_set(cmetadata::jsonb, '{kb_id}', CAST(:kb_id AS jsonb))::json "
                         "WHERE cmetadata->>'kb_vector_job_id' = :job_id"
                     ),
                     {"kb_id": str(kb_id), "job_id": pending_job_id},

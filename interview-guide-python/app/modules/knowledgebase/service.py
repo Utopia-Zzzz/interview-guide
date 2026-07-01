@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.common.error_code import ErrorCode
 from app.common.exceptions import BusinessException
-from app.infrastructure.file_storage import stream_file, delete_file
+from app.infrastructure.file_storage import stream_file, delete_file, upload_file
 from app.infrastructure.file_parser import calculate_file_hash
 from app.infrastructure.database import AsyncSessionLocal, SyncSessionLocal
 from app.modules.knowledgebase.models import KnowledgeBaseEntity
@@ -34,10 +34,11 @@ async def _run_vectorization_background(kb_id: int, content_bytes: bytes, conten
 def _run_vectorization_sync(kb_id: int, content_bytes: bytes, content_type: str) -> None:
     """纯同步函数：解析文档 → 运行向量化图 → 更新数据库状态。"""
     from app.modules.knowledgebase.graphs.vectorization_graph import build_vectorization_graph
+    from app.infrastructure.file_parser import _parse_file_sync
 
     try:
         # 1. 解析文档
-        text_content = _parse_document_sync(content_bytes, content_type)
+        text_content = _parse_file_sync(content_bytes, content_type)
         if not text_content:
             with SyncSessionLocal() as db:
                 entity = db.query(KnowledgeBaseEntity).filter(KnowledgeBaseEntity.id == kb_id).first()
@@ -81,30 +82,6 @@ def _run_vectorization_sync(kb_id: int, content_bytes: bytes, content_type: str)
         except Exception as db_err:
             logger.error("更新向量化失败状态异常: kbId=%d, error=%s", kb_id, db_err)
 
-
-def _parse_document_sync(file_content: bytes, content_type: str) -> str:
-    """同步解析文档（供 asyncio.to_thread 使用）。"""
-    from app.infrastructure.file_parser import SUPPORTED_TYPES
-    import tempfile
-    from pathlib import Path
-
-    if content_type not in SUPPORTED_TYPES:
-        raise ValueError(f"不支持的文件类型: {content_type}")
-
-    suffix = SUPPORTED_TYPES[content_type]
-    with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as tmp:
-        tmp.write(file_content)
-        tmp_path = tmp.name
-
-    try:
-        from tika import parser as tika_parser
-        parsed = tika_parser.from_file(tmp_path)
-        text = parsed.get("content", "")
-        if text is None:
-            text = ""
-        return text.strip()
-    finally:
-        Path(tmp_path).unlink(missing_ok=True)
 
 
 def _to_item(e: KnowledgeBaseEntity) -> KnowledgeBaseItem:
@@ -152,14 +129,16 @@ class KnowledgeBaseService:
                 message="检测到相同文件，已返回历史记录",
             )
 
+        storage_key, storage_url = await upload_file(content, content_type, file.filename)
+
         entity = KnowledgeBaseEntity(
             file_hash=file_hash,
             name=file.filename.rsplit(".", 1)[0],
             original_filename=file.filename,
             file_size=len(content),
             content_type=content_type,
-            storage_key=f"kb/{file.filename}",
-            storage_url=None,
+            storage_key=storage_key,
+            storage_url=storage_url,
             vector_status="PENDING",
         )
         saved = await save(session, entity)

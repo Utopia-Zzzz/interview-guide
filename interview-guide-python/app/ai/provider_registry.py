@@ -12,6 +12,49 @@ from langchain_openai import ChatOpenAI, OpenAIEmbeddings
 logger = logging.getLogger(__name__)
 
 
+class _SimpleEmbeddings(OpenAIEmbeddings):
+    """OpenAIEmbeddings 子类：绕过 tiktoken 分词，直接传字符串给 API。
+
+    LangChain 默认的 OpenAIEmbeddings 会将文本 tokenize 为整数数组再发送，
+    而 LM Studio / vLLM / Ollama 等 OpenAI 兼容服务只接受字符串 input。
+    """
+
+    def embed_documents(
+        self, texts: list[str], chunk_size: int | None = None
+    ) -> list[list[float]]:
+        _chunk_size = chunk_size or self.chunk_size
+        client_kwargs = self._invocation_params
+        embeddings: list[list[float]] = []
+        for i in range(0, len(texts), _chunk_size):
+            batch = texts[i : i + _chunk_size]
+            response = self.client.create(input=batch, **client_kwargs)
+            if not isinstance(response, dict):
+                response = response.model_dump()
+            embeddings.extend(r["embedding"] for r in response["data"])
+        return embeddings
+
+    def embed_query(self, text: str) -> list[float]:
+        return self.embed_documents([text])[0]
+
+    async def aembed_documents(
+        self, texts: list[str], chunk_size: int | None = None
+    ) -> list[list[float]]:
+        _chunk_size = chunk_size or self.chunk_size
+        client_kwargs = self._invocation_params
+        embeddings: list[list[float]] = []
+        for i in range(0, len(texts), _chunk_size):
+            batch = texts[i : i + _chunk_size]
+            response = await self.async_client.create(input=batch, **client_kwargs)
+            if not isinstance(response, dict):
+                response = response.model_dump()
+            embeddings.extend(r["embedding"] for r in response["data"])
+        return embeddings
+
+    async def aembed_query(self, text: str) -> list[float]:
+        embeddings = await self.aembed_documents([text])
+        return embeddings[0]
+
+
 def _normalize_base_url(base_url: str) -> str:
     """规范化 OpenAI 兼容 API 的 base_url。
 
@@ -37,8 +80,8 @@ class LlmProviderRegistry:
 
     _chat_clients: dict[str, ChatOpenAI] = {}
     _default_chat_client: Optional[ChatOpenAI] = None
-    _embedding_models: dict[str, OpenAIEmbeddings] = {}
-    _default_embedding_model: Optional[OpenAIEmbeddings] = None
+    _embedding_models: dict[str, _SimpleEmbeddings] = {}
+    _default_embedding_model: Optional[_SimpleEmbeddings] = None
 
     @classmethod
     def register_chat_client(
@@ -77,7 +120,7 @@ class LlmProviderRegistry:
         model_name: str = "text-embedding-v4",
         dimensions: int = 1024,
     ):
-        model = OpenAIEmbeddings(
+        model = _SimpleEmbeddings(
             model=model_name,
             openai_api_key=api_key,
             openai_api_base=_normalize_base_url(base_url),

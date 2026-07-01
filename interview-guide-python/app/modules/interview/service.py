@@ -24,6 +24,37 @@ from app.modules.interview.schemas import (
 logger = logging.getLogger(__name__)
 
 
+def _flatten_graph_questions(graph_questions: list) -> list[InterviewQuestionDTO]:
+    """将 LangGraph 生成的 InterviewQuestion 转换为 API 用的 InterviewQuestionDTO 扁平列表。
+
+    InterviewQuestion 使用嵌套 followUps 结构，而 InterviewQuestionDTO 使用
+    isFollowUp + parentQuestionIndex 扁平结构。
+    """
+    dtos: list[InterviewQuestionDTO] = []
+    for q in graph_questions:
+        main_idx = len(dtos)
+        dtos.append(InterviewQuestionDTO(
+            questionIndex=q.questionIndex,
+            question=q.question,
+            type=q.type,
+            category=q.category,
+            topicSummary=q.topicSummary,
+            isFollowUp=False,
+        ))
+        follow_ups = getattr(q, "followUps", None) or []
+        for fu in follow_ups:
+            dtos.append(InterviewQuestionDTO(
+                questionIndex=len(dtos),
+                question=fu.question,
+                type=q.type,
+                category=f"{q.category}（追问）",
+                topicSummary="",
+                isFollowUp=True,
+                parentQuestionIndex=main_idx,
+            ))
+    return dtos
+
+
 class InterviewService:
     """Interview session management service."""
 
@@ -64,7 +95,8 @@ class InterviewService:
             "allocation": {},
         })
 
-        questions = result.get("merged_questions", [])
+        graph_questions = result.get("merged_questions", [])
+        questions = _flatten_graph_questions(graph_questions)
         session_id = str(uuid.uuid4())
 
         entity = InterviewSessionEntity(

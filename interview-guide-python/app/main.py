@@ -59,46 +59,27 @@ def _register_exception_handlers():
 
 def _register_routers():
     """Import and register all module routers."""
-    try:
-        from app.modules.llm_provider.router import router as llm_provider_router
-        app.include_router(llm_provider_router)
-    except ImportError:
-        pass
-    try:
-        from app.modules.resume.router import router as resume_router
-        app.include_router(resume_router)
-    except ImportError:
-        pass
-    try:
-        from app.modules.interview.router import router as interview_router
-        app.include_router(interview_router)
-    except ImportError:
-        pass
-    try:
-        from app.modules.schedule.router import router as schedule_router
-        app.include_router(schedule_router)
-    except ImportError:
-        pass
-    try:
-        from app.modules.knowledgebase.router import router as kb_router
-        app.include_router(kb_router)
-    except ImportError:
-        pass
-    try:
-        from app.modules.voice_interview.router import router as voice_router
-        app.include_router(voice_router)
-    except ImportError:
-        pass
-    try:
-        from app.modules.rag_chat.router import router as rag_chat_router
-        app.include_router(rag_chat_router)
-    except ImportError:
-        pass
-    try:
-        from app.modules.skill.router import router as skill_router
-        app.include_router(skill_router)
-    except ImportError:
-        pass
+    import logging
+    logger = logging.getLogger(__name__)
+
+    _ROUTERS = [
+        ("llm_provider", "app.modules.llm_provider.router"),
+        ("resume", "app.modules.resume.router"),
+        ("interview", "app.modules.interview.router"),
+        ("schedule", "app.modules.schedule.router"),
+        ("knowledgebase", "app.modules.knowledgebase.router"),
+        ("voice_interview", "app.modules.voice_interview.router"),
+        ("rag_chat", "app.modules.rag_chat.router"),
+        ("skill", "app.modules.skill.router"),
+    ]
+
+    for name, module_path in _ROUTERS:
+        try:
+            mod = __import__(module_path, fromlist=["router"])
+            app.include_router(mod.router)
+            logger.info("Router registered: %s", name)
+        except Exception:
+            logger.exception("Failed to register router: %s", name)
 
 
 # Initialize components that depend on the app object

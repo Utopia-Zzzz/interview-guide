@@ -48,12 +48,12 @@ RUN sed -i 's|deb.debian.org|mirrors.tuna.tsinghua.edu.cn|g' /etc/apt/sources.li
 # libpq5: asyncpg 运行时需要 PostgreSQL 客户端库
 # libpango-1.0-0 / libgdk-pixbuf2.0-0 / libffi8 / libcairo2 / libpangocairo-1.0-0: WeasyPrint PDF 导出依赖
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    libpq5 \
     libpango-1.0-0 \
     libgdk-pixbuf-xlib-2.0-0 \
     libffi8 \
     libcairo2 \
     libpangocairo-1.0-0 \
+    openjdk-21-jdk-headless \
     && rm -rf /var/lib/apt/lists/*
 
 # 从 builder 阶段复制虚拟环境

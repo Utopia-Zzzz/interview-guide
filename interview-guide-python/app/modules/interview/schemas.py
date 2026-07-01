@@ -23,6 +23,8 @@ class InterviewQuestionDTO(BaseModel):
     isFollowUp: bool = False
     parentQuestionIndex: Optional[int] = None
 
+    model_config = {"extra": "ignore"}
+
 
 class CreateSessionRequest(BaseModel):
     """创建面试会话请求，支持前端 camelCase 字段。"""
