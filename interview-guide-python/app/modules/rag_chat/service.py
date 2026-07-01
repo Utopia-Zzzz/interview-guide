@@ -2,6 +2,7 @@
 
 import json
 import logging
+from typing import AsyncIterator
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -243,6 +244,32 @@ class RagChatService:
             "knowledge_base_ids": kb_ids,
         })
         return result.get("answer", "") or "抱歉，未能生成回答。"
+
+    async def stream_answer(
+        self, db: AsyncSession, session_id: int, question: str
+    ) -> AsyncIterator[str]:
+        """Run RAG preparation then stream the LLM answer token-by-token.
+
+        Preparation (rewrite + search) completes first, then tokens are yielded
+        as they arrive from the LLM — no need to wait for the full response.
+        """
+        from app.modules.knowledgebase.graphs.rag_query_graph import (
+            prepare_rag_context,
+            stream_rag_answer,
+        )
+
+        entity = await find_session_by_id(db, session_id)
+        kb_ids = _parse_kb_ids(entity) if entity else []
+
+        prepared = await prepare_rag_context(question, kb_ids)
+        if prepared.get("status") == "SEARCH_FAILED":
+            yield "抱歉，知识库检索失败，请稍后重试。"
+            return
+
+        async for token in stream_rag_answer(
+            prepared["question"], prepared["context"]
+        ):
+            yield token
 
 
 # Singleton service instance

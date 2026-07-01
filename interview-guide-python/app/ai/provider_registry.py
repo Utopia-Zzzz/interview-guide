@@ -109,12 +109,13 @@ class LlmProviderRegistry:
         model_name: str = "qwen-plus",
         temperature: float = 0.7,
     ):
+        from app.config import settings
         client = ChatOpenAI(
             model=model_name,
             openai_api_key=api_key,
             openai_api_base=_normalize_base_url(base_url),
             temperature=temperature,
-            request_timeout=120,
+            request_timeout=settings.ai_request_timeout,
             max_retries=0,
         )
         cls._chat_clients[provider_id] = client

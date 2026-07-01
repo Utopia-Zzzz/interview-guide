@@ -81,6 +81,7 @@ class Settings(BaseSettings):
 
     # ── AI Providers ────────────────────────────────────────
     ai_default_provider: str = "dashscope"
+    ai_request_timeout: int = 300  # LLM 请求超时（秒），需 <= nginx proxy_read_timeout
     ai_providers: dict = {}
 
     dashscope_api_key: str = ""

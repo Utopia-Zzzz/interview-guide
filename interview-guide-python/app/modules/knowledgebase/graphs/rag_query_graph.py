@@ -6,7 +6,7 @@ Mirrors Java KnowledgeBaseQueryService with SSE streaming support.
 
 import json
 import logging
-from typing import Optional, TypedDict
+from typing import Optional, TypedDict, AsyncIterator
 
 from langgraph.graph import StateGraph, END
 from langchain_core.documents import Document
@@ -157,3 +157,45 @@ def build_rag_query_graph() -> StateGraph:
     builder.add_conditional_edges("vector_search", after_vector_search)
     builder.add_edge("generate_answer", END)
     return builder.compile()
+
+
+async def prepare_rag_context(
+    original_question: str,
+    knowledge_base_ids: list[int],
+    conversation_history: list[dict] | None = None,
+) -> dict:
+    """Run rewrite + vector search and return the prepared context.
+
+    Split from the full graph so the caller can stream the answer generation
+    rather than blocking until the full response is ready.
+    """
+    state: RagQueryState = {
+        "original_question": original_question,
+        "knowledge_base_ids": knowledge_base_ids,
+        "conversation_history": conversation_history or [],
+    }
+    state.update(await rewrite_question(state))
+    state.update(await resolve_search_params(state))
+    state.update(await vector_search(state))
+    return {
+        "question": state.get("rewritten_question") or original_question,
+        "context": state.get("context", ""),
+        "status": state.get("status", ""),
+    }
+
+
+async def stream_rag_answer(question: str, context: str) -> AsyncIterator[str]:
+    """Stream the LLM answer token by token for SSE delivery."""
+    system_prompt = render_prompt("knowledgebase/query_system")
+    user_prompt = render_prompt(
+        "knowledgebase/query_user",
+        question=question,
+        context=context,
+    )
+    llm = LlmProviderRegistry.get_chat_client_or_default()
+    async for chunk in llm.astream([
+        {"role": "system", "content": system_prompt},
+        {"role": "user", "content": user_prompt},
+    ]):
+        if chunk.content:
+            yield chunk.content

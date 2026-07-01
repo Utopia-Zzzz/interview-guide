@@ -1,6 +1,5 @@
 """RAG Chat REST API router — matches frontend ragChat.ts API."""
 
-import asyncio
 import logging
 
 from fastapi import APIRouter, Depends
@@ -93,10 +92,10 @@ async def stream_question(
 ):
     """SSE streaming endpoint for RAG chat questions.
 
-    Matches Java RagChatController.sendMessageStream behavior:
+    Mirrors Java RagChatController.sendMessageStream behavior:
     1. Save user message + create empty assistant placeholder
-    2. Run RAG query to get full answer
-    3. Stream answer as plain-text SSE chunks (newlines escaped as \\n)
+    2. Run RAG preparation (rewrite + search) — fast
+    3. Stream LLM answer tokens as SSE chunks in real time
     4. On complete, save full answer to assistant message
     """
     # 1. Prepare stream message (mirrors Java prepareStreamMessage)
@@ -104,24 +103,17 @@ async def stream_question(
         session, session_id, request.question
     )
 
-    # 2. Get the answer from RAG graph
-    answer = await rag_chat_service.get_stream_answer(
-        session, session_id, request.question
-    )
-
     async def event_generator():
         full_content = ""
         try:
-            chunk_size = 50
-            for i in range(0, len(answer), chunk_size):
-                chunk = answer[i:i + chunk_size]
-                full_content += chunk
-                # Match Java ServerSentEvent format: data:<text_with_escaped_newlines>
-                escaped = chunk.replace("\\", "\\\\").replace("\n", "\\n").replace("\r", "\\r")
+            async for token in rag_chat_service.stream_answer(
+                session, session_id, request.question
+            ):
+                full_content += token
+                escaped = token.replace("\\", "\\\\").replace("\n", "\\n").replace("\r", "\\r")
                 yield f"data: {escaped}\n\n"
-                await asyncio.sleep(0.03)
 
-            # 3. Complete: save full answer to assistant message
+            # 2. Complete: save full answer to assistant message
             await rag_chat_service.complete_stream_message(session, message_id, full_content)
         except Exception as e:
             logger.error("Stream error: sessionId=%d, error=%s", session_id, e)

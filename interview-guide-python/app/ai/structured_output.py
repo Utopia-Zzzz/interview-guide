@@ -29,7 +29,11 @@ class StructuredOutputInvoker:
         provider_id: str | None = None,
     ) -> T:
         llm = LlmProviderRegistry.get_chat_client_or_default(provider_id)
-        structured_llm = llm.with_structured_output(schema)
+        structured_llm = llm.with_structured_output(
+            schema,
+            method="function_calling",
+            strict=False,
+        )
         messages = [
             SystemMessage(content=system_prompt),
             HumanMessage(content=user_prompt),
