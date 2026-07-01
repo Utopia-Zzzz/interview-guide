@@ -2,8 +2,9 @@
 
 from collections.abc import AsyncGenerator
 
+from sqlalchemy import create_engine
 from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker, AsyncSession
-from sqlalchemy.orm import DeclarativeBase
+from sqlalchemy.orm import DeclarativeBase, sessionmaker, Session
 from app.config import settings
 
 engine = create_async_engine(
@@ -16,6 +17,20 @@ engine = create_async_engine(
 AsyncSessionLocal = async_sessionmaker(
     engine,
     class_=AsyncSession,
+    expire_on_commit=False,
+)
+
+# Sync engine / session for background thread-pool work (Tika, vectorization)
+sync_engine = create_engine(
+    settings.database_url_sync,
+    echo=False,
+    pool_size=5,
+    max_overflow=5,
+)
+
+SyncSessionLocal = sessionmaker(
+    sync_engine,
+    class_=Session,
     expire_on_commit=False,
 )
 

@@ -1,6 +1,6 @@
-"""Knowledge base vectorization LangGraph workflow.
+"""Knowledge base vectorization LangGraph workflow — synchronous version.
 
-Simple linear graph: chunk → vectorize → promote metadata.
+Runs entirely in a thread-pool thread to avoid blocking the async event loop.
 Mirrors Java KnowledgeBaseVectorService.
 """
 
@@ -10,8 +10,7 @@ from typing import Optional, TypedDict
 from langgraph.graph import StateGraph, END
 from langchain_text_splitters import TokenTextSplitter
 
-from app.infrastructure.vector_store import get_vector_store
-from app.ai.provider_registry import LlmProviderRegistry
+from app.infrastructure.vector_store import get_vector_store_sync
 
 logger = logging.getLogger(__name__)
 
@@ -25,7 +24,7 @@ class VectorizationState(TypedDict, total=False):
     error_message: Optional[str]
 
 
-async def chunk_document(state: VectorizationState) -> VectorizationState:
+def chunk_document(state: VectorizationState) -> VectorizationState:
     """Split document into chunks using TokenTextSplitter."""
     content = state.get("file_content", "")
     if not content.strip():
@@ -45,7 +44,7 @@ async def chunk_document(state: VectorizationState) -> VectorizationState:
         return {"status": "FAILED", "error_message": str(e)}
 
 
-async def vectorize_chunks(state: VectorizationState) -> VectorizationState:
+def vectorize_chunks(state: VectorizationState) -> VectorizationState:
     """Vectorize all chunks and store in PGVector."""
     chunks = state.get("chunks", [])
     kb_id = state.get("kb_id", 0)
@@ -55,7 +54,6 @@ async def vectorize_chunks(state: VectorizationState) -> VectorizationState:
     try:
         from langchain_core.documents import Document
 
-        # Create documents with pending metadata (two-phase commit)
         pending_job_id = f"pending_{kb_id}_{id(chunks)}"
         docs = [
             Document(
@@ -69,20 +67,19 @@ async def vectorize_chunks(state: VectorizationState) -> VectorizationState:
             for i, chunk in enumerate(chunks)
         ]
 
-        store = await get_vector_store()
-        # Batch add (max 10 per batch for DashScope compatibility)
+        store = get_vector_store_sync()
         batch_size = 10
         for i in range(0, len(docs), batch_size):
             batch = docs[i:i + batch_size]
             store.add_documents(batch)
             logger.info(f"Vectorized batch {i // batch_size + 1}: {len(batch)} chunks")
 
-        # Promote: update metadata to final kb_id
+        # Promote metadata to final kb_id
         try:
-            from app.infrastructure.database import engine
+            from app.infrastructure.database import sync_engine
             from sqlalchemy import text
-            async with engine.begin() as conn:
-                await conn.execute(
+            with sync_engine.begin() as conn:
+                conn.execute(
                     text(
                         "UPDATE langchain_pg_embedding "
                         "SET cmetadata = jsonb_set(cmetadata, '{kb_id}', :kb_id::jsonb) "

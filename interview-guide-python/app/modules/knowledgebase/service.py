@@ -12,7 +12,7 @@ from app.common.error_code import ErrorCode
 from app.common.exceptions import BusinessException
 from app.infrastructure.file_storage import stream_file, delete_file
 from app.infrastructure.file_parser import calculate_file_hash
-from app.infrastructure.database import AsyncSessionLocal
+from app.infrastructure.database import AsyncSessionLocal, SyncSessionLocal
 from app.modules.knowledgebase.models import KnowledgeBaseEntity
 from app.modules.knowledgebase.repository import (
     find_all, find_by_id, save, find_by_hash, find_by_category, find_uncategorized,
@@ -27,24 +27,29 @@ MAX_FILE_SIZE = 20 * 1024 * 1024  # 20 MB
 
 
 async def _run_vectorization_background(kb_id: int, content_bytes: bytes, content_type: str) -> None:
-    """在后台异步执行文档解析+向量化并更新知识库状态。"""
+    """在独立线程中执行 解析+向量化+状态更新，完全不阻塞事件循环。"""
+    await asyncio.to_thread(_run_vectorization_sync, kb_id, content_bytes, content_type)
+
+
+def _run_vectorization_sync(kb_id: int, content_bytes: bytes, content_type: str) -> None:
+    """纯同步函数：解析文档 → 运行向量化图 → 更新数据库状态。"""
     from app.modules.knowledgebase.graphs.vectorization_graph import build_vectorization_graph
 
     try:
-        # 1. 在独立线程中解析文档（Tika 是同步阻塞调用）
-        text_content = await asyncio.to_thread(_parse_document_sync, content_bytes, content_type)
+        # 1. 解析文档
+        text_content = _parse_document_sync(content_bytes, content_type)
         if not text_content:
-            async with AsyncSessionLocal() as bg_session:
-                entity = await find_by_id(bg_session, kb_id)
+            with SyncSessionLocal() as db:
+                entity = db.query(KnowledgeBaseEntity).filter(KnowledgeBaseEntity.id == kb_id).first()
                 if entity:
                     entity.vector_status = "FAILED"
                     entity.vector_error = "文档解析后内容为空"
-                    await bg_session.commit()
+                    db.commit()
             return
 
-        # 2. 运行向量化图
+        # 2. 运行向量化图（同步 invoke）
         graph = build_vectorization_graph()
-        result = await graph.ainvoke({
+        result = graph.invoke({
             "kb_id": kb_id,
             "file_content": text_content,
         })
@@ -54,25 +59,25 @@ async def _run_vectorization_background(kb_id: int, content_bytes: bytes, conten
         error_message = result.get("error_message")
 
         # 3. 更新知识库状态
-        async with AsyncSessionLocal() as bg_session:
-            entity = await find_by_id(bg_session, kb_id)
+        with SyncSessionLocal() as db:
+            entity = db.query(KnowledgeBaseEntity).filter(KnowledgeBaseEntity.id == kb_id).first()
             if entity:
                 entity.vector_status = "COMPLETED" if status == "COMPLETED" else "FAILED"
                 entity.vector_error = error_message[:500] if error_message else None
                 entity.chunk_count = chunk_count
-                await bg_session.commit()
+                db.commit()
                 logger.info(
                     "向量化完成: kbId=%d, status=%s, chunks=%d", kb_id, status, chunk_count
                 )
     except Exception as e:
         logger.error("向量化后台任务异常: kbId=%d, error=%s", kb_id, e)
         try:
-            async with AsyncSessionLocal() as bg_session:
-                entity = await find_by_id(bg_session, kb_id)
+            with SyncSessionLocal() as db:
+                entity = db.query(KnowledgeBaseEntity).filter(KnowledgeBaseEntity.id == kb_id).first()
                 if entity:
                     entity.vector_status = "FAILED"
                     entity.vector_error = str(e)[:500]
-                    await bg_session.commit()
+                    db.commit()
         except Exception as db_err:
             logger.error("更新向量化失败状态异常: kbId=%d, error=%s", kb_id, db_err)
 
