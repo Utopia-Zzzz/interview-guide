@@ -23,36 +23,36 @@ logger = logging.getLogger(__name__)
 # ── Pydantic models for structured LLM output ──────────────────────
 
 class ScoreDetail(BaseModel):
-    contentScore: int = Field(ge=0, le=25, description="内容完整性评分 (0-25)")
-    structureScore: int = Field(ge=0, le=20, description="结构清晰度评分 (0-20)")
-    skillMatchScore: int = Field(ge=0, le=25, description="技能匹配度评分 (0-25)")
-    expressionScore: int = Field(ge=0, le=15, description="表达专业性评分 (0-15)")
-    projectScore: int = Field(ge=0, le=15, description="项目经验评分 (0-15)")
+    contentScore: int = Field(ge=0, le=15, description="内容完整性评分 (0-15)")
+    structureScore: int = Field(ge=0, le=15, description="结构清晰度评分 (0-15)")
+    skillMatchScore: int = Field(ge=0, le=20, description="技能匹配度评分 (0-20)")
+    expressionScore: int = Field(ge=0, le=10, description="表达专业性评分 (0-10)")
+    projectScore: int = Field(ge=0, le=40, description="项目经验评分 (0-40)")
 
     @field_validator("contentScore", mode="before")
     @classmethod
     def clamp_content(cls, v: int) -> int:
-        return max(0, min(25, v)) if isinstance(v, int) else v
+        return max(0, min(15, v)) if isinstance(v, int) else v
 
     @field_validator("structureScore", mode="before")
     @classmethod
     def clamp_structure(cls, v: int) -> int:
-        return max(0, min(20, v)) if isinstance(v, int) else v
+        return max(0, min(15, v)) if isinstance(v, int) else v
 
     @field_validator("skillMatchScore", mode="before")
     @classmethod
     def clamp_skill(cls, v: int) -> int:
-        return max(0, min(25, v)) if isinstance(v, int) else v
+        return max(0, min(20, v)) if isinstance(v, int) else v
 
     @field_validator("expressionScore", mode="before")
     @classmethod
     def clamp_expression(cls, v: int) -> int:
-        return max(0, min(15, v)) if isinstance(v, int) else v
+        return max(0, min(10, v)) if isinstance(v, int) else v
 
     @field_validator("projectScore", mode="before")
     @classmethod
     def clamp_project(cls, v: int) -> int:
-        return max(0, min(15, v)) if isinstance(v, int) else v
+        return max(0, min(40, v)) if isinstance(v, int) else v
 
 
 class Suggestion(BaseModel):

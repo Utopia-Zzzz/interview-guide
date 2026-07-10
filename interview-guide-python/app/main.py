@@ -27,12 +27,10 @@ async def lifespan(application: FastAPI):
     await settings.initialize()
     try:
         # 以 debugpy 为例
-        import debugpy
-        # 监听所有网络接口的 5678 端口，等待 IDE 连接
-        debugpy.listen(("0.0.0.0", 5678))
-        print("⏳ Waiting for debugger attach...")
-        debugpy.wait_for_client()  # 程序会在此暂停，直到 IDE 连接上来
-        debugpy.breakpoint()       # 可选的，让程序在连接后自动进入断点
+        # import debugpy
+        # # 监听所有网络接口的 5678 端口，等待 IDE 连接
+        # debugpy.listen(("0.0.0.0", 5678))
+        # debugpy.wait_for_client()  # 程序会在此暂停，直到 IDE 连接上来
         from app.modules.llm_provider.service import register_all_on_startup
         await register_all_on_startup()
     except Exception as e:
